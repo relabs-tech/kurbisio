@@ -549,7 +549,7 @@ func (b *Backend) createShortcut(router *mux.Router, sc ShortcutConfiguration) {
 		rlog.Debugln("try to match route", r.URL.Path)
 		if !router.Match(r, &match) {
 			rlog.Errorf("Found no match for %s", r.URL.Path)
-			http.NotFound(w, r)
+			core.WriteError(w, r, "404 page not found", http.StatusNotFound)
 			return
 		}
 
@@ -560,14 +560,14 @@ func (b *Backend) createShortcut(router *mux.Router, sc ShortcutConfiguration) {
 			authorized = (auth.HasRole(role) || (auth.HasRoles() && role == "everybody") || role == "public")
 		}
 		if !authorized {
-			http.Error(w, "not authorized", http.StatusUnauthorized)
+			access.WriteNotAuthorized(w, r)
 			return
 		}
 		newPrefix := ""
 		for _, s := range targetResources {
 			id, ok := auth.Selector(s + "_id")
 			if !ok {
-				http.Error(w, fmt.Sprintf("missing selector for %s", s), http.StatusBadRequest)
+				core.WriteError(w, r, fmt.Sprintf("missing selector for %s", s), http.StatusBadRequest)
 				return
 			}
 			newPrefix += "/" + core.Plural(s) + "/" + id

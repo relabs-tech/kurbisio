@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/relabs-tech/kurbisio/core"
 	"github.com/relabs-tech/kurbisio/core/logger"
 )
 
@@ -77,7 +78,7 @@ func (f *LocalFilesystem) handler(w http.ResponseWriter, r *http.Request) {
 
 	if !f.isValid(u.String()) {
 		logger.Default().Errorf("invalid signature for %s", u.String())
-		http.Error(w, "not authorized", http.StatusForbidden)
+		core.WriteError(w, r, "not authorized", http.StatusForbidden)
 		return
 	}
 
@@ -91,7 +92,7 @@ func (f *LocalFilesystem) handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.Contains(key, "..") {
-		http.Error(w, ".. not authorized in keys", http.StatusBadRequest)
+		core.WriteError(w, r, ".. not authorized in keys", http.StatusBadRequest)
 		return
 	}
 	filePath := filepath.Join(f.baseFolder, key, "file")
@@ -107,14 +108,14 @@ func (f *LocalFilesystem) handler(w http.ResponseWriter, r *http.Request) {
 		err := os.MkdirAll(dirPath, 0700)
 		if err != nil {
 			logger.Default().WithError(err).Errorf("Error 1202: Could not create `%s` key: '%s'", f.baseFolder+key, key)
-			http.Error(w, "Error 1202", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 1202", http.StatusInternalServerError)
 			return
 		}
 
 		dstFile, err := os.Create(filePath)
 		if err != nil {
 			logger.Default().WithError(err).Errorf("Error 1203: Could not create `%s` key: '%s'", f.baseFolder+key, key)
-			http.Error(w, "Error 1203", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 1203", http.StatusInternalServerError)
 			return
 		}
 		defer dstFile.Close()
@@ -122,7 +123,7 @@ func (f *LocalFilesystem) handler(w http.ResponseWriter, r *http.Request) {
 		_, err = io.Copy(dstFile, r.Body)
 		if err != nil {
 			logger.Default().WithError(err).Errorf("Error 1204: Could not copy `%s` key: '%s'", f.baseFolder+key, key)
-			http.Error(w, "Error 1204", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 1204", http.StatusInternalServerError)
 			return
 		}
 

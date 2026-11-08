@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gorilla/mux"
+	"github.com/relabs-tech/kurbisio/core"
 	"github.com/relabs-tech/kurbisio/core/access"
 	"github.com/relabs-tech/kurbisio/core/backend"
 	"github.com/relabs-tech/kurbisio/core/logger"
@@ -89,7 +90,7 @@ func (a *ApplicationToken) UpdateMux(router *mux.Router) error {
 			if appToken == "" {
 				if a.RequireToken {
 					rlog.Warnf("Request to %s rejected: X-Application-Token header is missing and RequireToken is true.", r.URL.Path)
-					http.Error(w, "Unauthorized: Application token is required.", http.StatusUnauthorized)
+					core.WriteError(w, r, "Unauthorized: Application token is required.", http.StatusUnauthorized)
 					return
 				}
 				next.ServeHTTP(w, r)
@@ -113,7 +114,7 @@ func (a *ApplicationToken) UpdateMux(router *mux.Router) error {
 			if !tokenFound {
 				rlog.Warnf("Application token not found in configuration: %s", appToken)
 				if a.RequireToken {
-					http.Error(w, "Unauthorized: Invalid application token.", http.StatusUnauthorized)
+					core.WriteError(w, r, "Unauthorized: Invalid application token.", http.StatusUnauthorized)
 					return
 				}
 				next.ServeHTTP(w, r)

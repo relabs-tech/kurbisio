@@ -224,7 +224,7 @@ WHERE serial = $1 RETURNING serial;`)
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.HasRole("admin") {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -235,7 +235,7 @@ WHERE serial = $1 RETURNING serial;`)
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.HasRole("admin") && !auth.HasRole("admin viewer") {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -365,7 +365,7 @@ func (b *Backend) health(w http.ResponseWriter, r *http.Request, includeDetails 
 	health, err := b.Health(includeDetails)
 	if err != nil {
 		rlog.WithError(err).Errorln("Error 4222: cannot query database")
-		http.Error(w, "Error 4222: ", http.StatusInternalServerError)
+		core.WriteError(w, r, "Error 4222: ", http.StatusInternalServerError)
 		return
 	}
 	jsonData, _ := json.Marshal(health)
@@ -379,7 +379,7 @@ func (b *Backend) purgeHealth(w http.ResponseWriter, r *http.Request) {
 	err := b.HealthPurge()
 	if err != nil {
 		rlog.WithError(err).Errorln("Error 4223: cannot query database")
-		http.Error(w, "Error 4223: ", http.StatusInternalServerError)
+		core.WriteError(w, r, "Error 4223: ", http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -392,7 +392,7 @@ func (b *Backend) eventsWithAuth(w http.ResponseWriter, r *http.Request) {
 	if b.authorizationEnabled {
 		auth := access.AuthorizationFromContext(r.Context())
 		if !auth.HasRole("admin") {
-			http.Error(w, "not authorized", http.StatusUnauthorized)
+			access.WriteNotAuthorized(w, r)
 			return
 		}
 	}
@@ -406,7 +406,7 @@ func (b *Backend) eventsWithAuth(w http.ResponseWriter, r *http.Request) {
 	for param, array := range urlQuery {
 		var err error
 		if len(array) > 1 {
-			http.Error(w, "illegal parameter array '"+param+"'", http.StatusBadRequest)
+			core.WriteError(w, r, "illegal parameter array '"+param+"'", http.StatusBadRequest)
 			return
 		}
 		value := array[0]
@@ -426,14 +426,14 @@ func (b *Backend) eventsWithAuth(w http.ResponseWriter, r *http.Request) {
 			err = fmt.Errorf("unknown query parameter")
 		}
 		if err != nil {
-			http.Error(w, "parameter '"+param+"': "+err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, "parameter '"+param+"': "+err.Error(), http.StatusBadRequest)
 			return
 		}
 	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 		return
 	}
 	var payload []byte
@@ -456,7 +456,7 @@ func (b *Backend) eventsWithAuth(w http.ResponseWriter, r *http.Request) {
 	status, err := b.raiseEventWithResourceInternal(r.Context(), "event", event, &now, false)
 
 	if err != nil {
-		http.Error(w, err.Error(), status)
+		core.WriteError(w, r, err.Error(), status)
 		return
 	}
 	w.WriteHeader(status)

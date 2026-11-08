@@ -241,7 +241,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		for key, array := range urlQuery {
 			var err error
 			if len(array) > 1 {
-				http.Error(w, "illegal parameter array '"+key+"'", http.StatusBadRequest)
+				core.WriteError(w, r, "illegal parameter array '"+key+"'", http.StatusBadRequest)
 				return
 			}
 			value := array[0]
@@ -305,7 +305,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			}
 			if err != nil {
 				nillog.Errorf("parameter '%s': %s", key, err.Error())
-				http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
@@ -313,7 +313,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		// Check mutual exclusion of page and next_token
 		pageProvided := urlQuery.Has("page")
 		if useCursorPagination && pageProvided {
-			http.Error(w, "page and next_token parameters are mutually exclusive", http.StatusBadRequest)
+			core.WriteError(w, r, "page and next_token parameters are mutually exclusive", http.StatusBadRequest)
 			return
 		}
 
@@ -397,7 +397,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 		rows, err := b.db.Query(r.Context(), sqlQuery, queryParameters...)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		response := []interface{}{}
@@ -412,7 +412,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			values, object := createScanValuesAndObject(&timestamp, &totalCount)
 			err := rows.Scan(values...)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
+				core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 				return
 			}
 			rowCount++
@@ -472,7 +472,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationList, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -496,7 +496,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		}
 
 		if queryParameters[0].(string) == "all" {
-			http.Error(w, "all is not a valid "+this, http.StatusBadRequest)
+			core.WriteError(w, r, "all is not a valid "+this, http.StatusBadRequest)
 			return
 		}
 
@@ -509,11 +509,11 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 				values, object := createScanValuesAndObject(&timestamp)
 				err = b.db.QueryRow(r.Context(), readQueryMeta+sqlWhereOne+";", queryParameters...).Scan(values...)
 				if err == csql.ErrNoRows {
-					http.Error(w, "no such "+this, http.StatusNotFound)
+					core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 					return
 				}
 				if err != nil {
-					http.Error(w, err.Error(), http.StatusInternalServerError)
+					core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 					return
 				}
 				etag := timeToEtag(timestamp)
@@ -542,7 +542,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 		err = b.db.QueryRow(r.Context(), readQuery+sqlWhereOne+";", queryParameters...).Scan(values...)
 		if err == csql.ErrNoRows {
-			http.Error(w, "no such "+this, http.StatusNotFound)
+			core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 			return
 		}
 		if err != nil {
@@ -552,7 +552,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
 				status = http.StatusBadRequest
 			}
-			http.Error(w, err.Error(), status)
+			core.WriteError(w, r, err.Error(), status)
 			return
 		}
 
@@ -564,7 +564,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			file, err := b.KssDriver.DownloadData(key)
 			if err != nil {
 				rlog.WithError(err).Errorf("Error 5320: download data `%s`", key)
-				http.Error(w, "Error 5320: data not available", http.StatusFailedDependency)
+				core.WriteError(w, r, "Error 5320: data not available", http.StatusFailedDependency)
 				return
 			}
 			blob = file
@@ -596,7 +596,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationRead, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -609,14 +609,14 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationCreate, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
 
 		blob, err := io.ReadAll(r.Body)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -628,7 +628,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		var metaJSON map[string]json.RawMessage
 		err = json.Unmarshal(metaDataJSON, &metaJSON)
 		if err != nil {
-			http.Error(w, "invalid meta data: "+err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, "invalid meta data: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -647,12 +647,12 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 				if j, ok := metaJSON[columns[i]]; ok {
 					err = json.Unmarshal(j, &id)
 					if err != nil {
-						http.Error(w, "invalid "+columns[i]+" in meta data", http.StatusBadRequest)
+						core.WriteError(w, r, "invalid "+columns[i]+" in meta data", http.StatusBadRequest)
 						return
 					}
 				}
 				if id == null {
-					http.Error(w, "missing "+columns[i], http.StatusBadRequest)
+					core.WriteError(w, r, "missing "+columns[i], http.StatusBadRequest)
 					return
 				}
 				values[i] = id
@@ -686,7 +686,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		timestamp := time.Now().UTC()
 		if j, ok := metaJSON["timestamp"]; ok {
 			if err := json.Unmarshal(j, &timestamp); err != nil {
-				http.Error(w, "invalid timestamp in meta data", http.StatusBadRequest)
+				core.WriteError(w, r, "invalid timestamp in meta data", http.StatusBadRequest)
 				return
 			}
 			delete(metaJSON, "timestamp")
@@ -705,7 +705,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		var id uuid.UUID
@@ -717,7 +717,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 				status = http.StatusConflict
 			}
 			tx.Rollback(context.Background())
-			http.Error(w, "cannot create "+this+": "+err.Error(), status)
+			core.WriteError(w, r, "cannot create "+this+": "+err.Error(), status)
 			return
 		}
 
@@ -727,7 +727,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 5322: create blob")
-			http.Error(w, "Error 5322: cannot create object", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 5322: cannot create object", http.StatusInternalServerError)
 			return
 		}
 
@@ -740,7 +740,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			if err != nil {
 				tx.Rollback(context.Background())
 				rlog.WithError(err).Errorf("Error 5321: upload externally stored data `%s`", key)
-				http.Error(w, "Error 5321: cannot store data", http.StatusFailedDependency)
+				core.WriteError(w, r, "Error 5321: cannot store data", http.StatusFailedDependency)
 				return
 			}
 		}
@@ -750,7 +750,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		jsonData, _ := json.Marshal(response)
 		err = b.commitWithNotification(r.Context(), tx, resource, core.OperationCreate, id, jsonData)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -779,7 +779,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationUpdate, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 			authorizedForCreate = auth.IsAuthorized(core.OperationCreate, params, rc.Permits)
@@ -787,7 +787,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 		blob, err := io.ReadAll(r.Body)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -799,7 +799,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		var metaJSON map[string]json.RawMessage
 		err = json.Unmarshal(metaDataJSON, &metaJSON)
 		if err != nil {
-			http.Error(w, "invalid meta data: "+err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, "invalid meta data: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -813,13 +813,13 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 				if j, ok := metaJSON[columns[i]]; ok {
 					err = json.Unmarshal(j, &id)
 					if err != nil {
-						http.Error(w, "invalid "+columns[i]+" in meta data", http.StatusBadRequest)
+						core.WriteError(w, r, "invalid "+columns[i]+" in meta data", http.StatusBadRequest)
 						return
 					}
 				}
 
 				if id == null {
-					http.Error(w, "missing "+columns[i], http.StatusBadRequest)
+					core.WriteError(w, r, "missing "+columns[i], http.StatusBadRequest)
 					return
 				}
 				values[i] = id
@@ -848,7 +848,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 				json.Unmarshal(j, &value)
 			}
 			if len(value) == 0 {
-				http.Error(w, "missing external index "+columns[i], http.StatusBadRequest)
+				core.WriteError(w, r, "missing external index "+columns[i], http.StatusBadRequest)
 				return
 			}
 			values[i] = value
@@ -881,7 +881,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -894,7 +894,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			query = insertUpdateQuery
 		} else {
 			// not mutable and not authorized for create
-			http.Error(w, "not authorized", http.StatusUnauthorized)
+			access.WriteNotAuthorized(w, r)
 			return
 		}
 
@@ -902,9 +902,9 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
 			if authorizedForCreate {
-				http.Error(w, "cannot create "+this, http.StatusUnprocessableEntity)
+				core.WriteError(w, r, "cannot create "+this, http.StatusUnprocessableEntity)
 			} else {
-				http.Error(w, "no such "+this, http.StatusNotFound)
+				core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 			}
 			return
 		}
@@ -913,12 +913,12 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			tx.Rollback(context.Background())
 			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "23505" {
 				if !rc.Mutable {
-					http.Error(w, "collection is not mutable", http.StatusConflict)
+					core.WriteError(w, r, "collection is not mutable", http.StatusConflict)
 				}
 				return
 			}
 
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -927,12 +927,12 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		err = tx.QueryRow(r.Context(), readQueryMeta+"WHERE "+this+"_id = $1;", &primaryID).Scan(values...)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, "upsert failed, no such "+this, http.StatusNotFound)
+			core.WriteError(w, r, "upsert failed, no such "+this, http.StatusNotFound)
 			return
 		}
 		if err != nil {
 			tx.Rollback(context.Background())
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -945,7 +945,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			if err != nil {
 				tx.Rollback(context.Background())
 				rlog.WithError(err).Errorf("Error 5323: upload externally stored data `%s`", key)
-				http.Error(w, "Error 5323: cannot store data", http.StatusFailedDependency)
+				core.WriteError(w, r, "Error 5323: cannot store data", http.StatusFailedDependency)
 				return
 			}
 		}
@@ -959,7 +959,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 			err = b.commitWithNotification(r.Context(), tx, resource, core.OperationUpdate, *values[0].(*uuid.UUID), jsonData)
 		}
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -990,7 +990,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationClear, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1008,7 +1008,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		for key, array := range urlQuery {
 			var err error
 			if len(array) > 1 {
-				http.Error(w, "illegal parameter array '"+key+"'", http.StatusBadRequest)
+				core.WriteError(w, r, "illegal parameter array '"+key+"'", http.StatusBadRequest)
 				return
 			}
 			value := array[0]
@@ -1044,7 +1044,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 			if err != nil {
 				rlog.Errorf("parameter '%s': %s", key, err.Error())
-				http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			parameters[key] = value
@@ -1052,14 +1052,14 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 		_, err = b.intercept(r.Context(), resource, core.OperationClear, uuid.UUID{}, selectors, parameters, nil)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4731: BeginTx")
-			http.Error(w, "Error 4731", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4731", http.StatusInternalServerError)
 			return
 		}
 
@@ -1088,7 +1088,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4732: sqlQuery `%s`", sqlQuery)
-			http.Error(w, "Error 4732", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4732", http.StatusInternalServerError)
 			return
 		}
 		defer rows.Close()
@@ -1100,7 +1100,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 				err := rows.Scan(values...)
 				if err != nil {
 					rlog.WithError(err).Errorf("Error 4725: cannot scan values")
-					http.Error(w, "Error 4725", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4725", http.StatusInternalServerError)
 					return
 				}
 				var key string
@@ -1136,7 +1136,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		err = b.commitWithNotification(r.Context(), tx, resource, core.OperationClear, uuid.UUID{}, notificationJSON)
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4770: sqlQuery `%s`", sqlQuery)
-			http.Error(w, "Error 4770", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4770", http.StatusInternalServerError)
 			return
 		}
 
@@ -1150,7 +1150,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationDelete, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1162,7 +1162,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		var timestamp time.Time
@@ -1175,7 +1175,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 		}
 		if err != nil {
 			tx.Rollback(context.Background())
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 
@@ -1202,7 +1202,7 @@ func (b *Backend) createBlobResource(router *mux.Router, rc BlobConfiguration) {
 
 		err = b.commitWithNotification(r.Context(), tx, resource, core.OperationDelete, *primaryID, jsonData)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 

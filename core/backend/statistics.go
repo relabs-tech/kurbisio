@@ -16,6 +16,7 @@ import (
 
 	"github.com/gorilla/handlers"
 	"github.com/gorilla/mux"
+	"github.com/relabs-tech/kurbisio/core"
 	"github.com/relabs-tech/kurbisio/core/access"
 	"github.com/relabs-tech/kurbisio/core/logger"
 )
@@ -49,7 +50,7 @@ func (b *Backend) statisticsWithAuth(w http.ResponseWriter, r *http.Request) {
 	if b.authorizationEnabled {
 		auth := access.AuthorizationFromContext(r.Context())
 		if !auth.HasRole("admin") && !auth.HasRole("admin viewer") {
-			http.Error(w, "not authorized", http.StatusUnauthorized)
+			access.WriteNotAuthorized(w, r)
 			return
 		}
 	}
@@ -85,7 +86,7 @@ func (b *Backend) statisticsWithAuth(w http.ResponseWriter, r *http.Request) {
 	filter := map[string]bool{}
 	for key, array := range urlQuery {
 		if key != "resource" && len(array) > 1 {
-			http.Error(w, "illegal parameter array '"+key+"'", http.StatusBadRequest)
+			core.WriteError(w, r, "illegal parameter array '"+key+"'", http.StatusBadRequest)
 			return
 		}
 		switch key {
@@ -110,7 +111,7 @@ func (b *Backend) statisticsWithAuth(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err != nil {
-			http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 			return
 		}
 	}
@@ -129,7 +130,7 @@ func (b *Backend) statisticsWithAuth(w http.ResponseWriter, r *http.Request) {
 			var size, count int64
 			if err := row.Scan(&size, &count); err != nil {
 				logger.FromContext(r.Context()).WithError(err).Errorln("Error 4028: Scan")
-				http.Error(w, "Error 4028: ", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 4028: ", http.StatusInternalServerError)
 				return
 			}
 			if count <= 50 { // count is small, get the real count instead of the rough estimate
@@ -137,7 +138,7 @@ func (b *Backend) statisticsWithAuth(w http.ResponseWriter, r *http.Request) {
 				row := b.db.QueryRow(r.Context(), query)
 				if err := row.Scan(&count); err != nil {
 					logger.FromContext(r.Context()).WithError(err).Errorln("Error 4029: Scan")
-					http.Error(w, "Error 4029: ", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4029: ", http.StatusInternalServerError)
 					return
 				}
 

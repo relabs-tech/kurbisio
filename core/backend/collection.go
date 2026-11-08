@@ -401,7 +401,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		var withCompanionUrls bool
 		for key, array := range urlQuery {
 			if key != "filter" && key != "search" && len(array) > 1 {
-				http.Error(w, "illegal parameter array '"+key+"'", http.StatusBadRequest)
+				core.WriteError(w, r, "illegal parameter array '"+key+"'", http.StatusBadRequest)
 				return
 			}
 			value := array[0]
@@ -480,14 +480,14 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			case "metaonly":
 				metaonly, err = strconv.ParseBool(array[0])
 				if err != nil {
-					http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 					return
 				}
 
 			case "with_companion_urls":
 				withCompanionUrls, err = strconv.ParseBool(array[0])
 				if err != nil {
-					http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 					return
 				}
 
@@ -503,7 +503,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			}
 			if err != nil {
 				nillog.Errorf("parameter '%s': %s", key, err.Error())
-				http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
@@ -511,7 +511,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		// Check mutual exclusion of page and next_token
 		pageProvided := urlQuery.Has("page")
 		if useCursorPagination && pageProvided {
-			http.Error(w, "page and next_token parameters are mutually exclusive", http.StatusBadRequest)
+			core.WriteError(w, r, "page and next_token parameters are mutually exclusive", http.StatusBadRequest)
 			return
 		}
 
@@ -623,7 +623,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		rows, err := b.db.Query(r.Context(), sqlQuery, queryParameters...)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4721: cannot execute query `%s` %+v", sqlQuery, queryParameters)
-			http.Error(w, "Error 4721", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4721", http.StatusInternalServerError)
 			return
 		}
 
@@ -640,7 +640,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			err := rows.Scan(values...)
 			if err != nil {
 				nillog.WithError(err).Errorf("Error 4725: cannot scan values")
-				http.Error(w, "Error 4725", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 4725", http.StatusInternalServerError)
 				return
 			}
 			rowCount++
@@ -668,7 +668,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 					uploadURL, err = b.KssDriver.GetPreSignedURL(kss.Get, key, time.Second*time.Duration(validitySeconds))
 					if err != nil {
 						nillog.WithError(err).Errorf("Error 5736: list companion URL")
-						http.Error(w, "Error 5736", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 5736", http.StatusInternalServerError)
 						return
 					}
 					object["companion_download_url"] = uploadURL
@@ -697,7 +697,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		data, err := b.intercept(r.Context(), resource, core.OperationList, uuid.UUID{}, selectors, parameters, jsonData)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4726: cannot request interceptors")
-			http.Error(w, "Error 4726", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4726", http.StatusInternalServerError)
 			return
 		}
 		if data != nil {
@@ -726,7 +726,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				rows, err := b.db.Query(r.Context(), sqlQuery, queryParameters...)
 				if err != nil {
 					nillog.WithError(err).Errorf("Error 4722: cannot execute query `%s` %v", sqlQuery, queryParameters)
-					http.Error(w, "Error 4722", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4722", http.StatusInternalServerError)
 					return
 				}
 				defer rows.Close()
@@ -736,7 +736,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 					err := rows.Scan(values...)
 					if err != nil {
 						nillog.WithError(err).Errorf("Error 4725: cannot scan values")
-						http.Error(w, "Error 4725", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 4725", http.StatusInternalServerError)
 						return
 					}
 				}
@@ -764,7 +764,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationList, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -790,7 +790,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		var withCompanionUrls bool
 		for key, array := range urlQuery {
 			if key != "filter" && key != "search" && len(array) > 1 {
-				http.Error(w, "illegal parameter array '"+key+"'", http.StatusBadRequest)
+				core.WriteError(w, r, "illegal parameter array '"+key+"'", http.StatusBadRequest)
 				return
 			}
 			value := array[0]
@@ -836,14 +836,14 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			case "metaonly":
 				metaonly, err = strconv.ParseBool(array[0])
 				if err != nil {
-					http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 					return
 				}
 
 			case "with_companion_urls":
 				withCompanionUrls, err = strconv.ParseBool(array[0])
 				if err != nil {
-					http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 					return
 				}
 
@@ -859,7 +859,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			}
 			if err != nil {
 				nillog.Errorf("parameter '%s': %s", key, err.Error())
-				http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
@@ -868,7 +868,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if r.Header.Get("Content-Encoding") == "gzip" || r.Header.Get("Kurbisio-Content-Encoding") == "gzip" {
 			body, err = gzip.NewReader(r.Body)
 			if err != nil {
-				http.Error(w, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
@@ -876,13 +876,13 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		var rawIDs []json.RawMessage
 		err = json.NewDecoder(body).Decode(&rawIDs)
 		if err != nil || rawIDs == nil {
-			http.Error(w, "expected a UUID array", http.StatusBadRequest)
+			core.WriteError(w, r, "expected a UUID array", http.StatusBadRequest)
 			return
 		}
 		bodyJSON := make([]uuid.UUID, len(rawIDs))
 		for i, raw := range rawIDs {
 			if string(raw) == "null" || json.Unmarshal(raw, &bodyJSON[i]) != nil {
-				http.Error(w, "expected UUID strings", http.StatusBadRequest)
+				core.WriteError(w, r, "expected UUID strings", http.StatusBadRequest)
 				return
 			}
 		}
@@ -929,7 +929,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		rows, err := b.db.Query(r.Context(), sqlQuery, queryParameters...)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4721: cannot execute query `%s` %+v", sqlQuery, queryParameters)
-			http.Error(w, "Error 4721", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4721", http.StatusInternalServerError)
 			return
 		}
 
@@ -943,7 +943,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			err := rows.Scan(values...)
 			if err != nil {
 				nillog.WithError(err).Errorf("Error 4725: cannot scan values")
-				http.Error(w, "Error 4725", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 4725", http.StatusInternalServerError)
 				return
 			}
 			rowCount++
@@ -964,7 +964,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 					uploadURL, err = b.KssDriver.GetPreSignedURL(kss.Get, key, time.Second*time.Duration(validitySeconds))
 					if err != nil {
 						nillog.WithError(err).Errorf("Error 5736: list companion URL")
-						http.Error(w, "Error 5736", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 5736", http.StatusInternalServerError)
 						return
 					}
 					object["companion_download_url"] = uploadURL
@@ -989,7 +989,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		data, err := b.intercept(r.Context(), resource, core.OperationList, uuid.UUID{}, selectors, parameters, jsonData)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4726: cannot request interceptors")
-			http.Error(w, "Error 4726", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4726", http.StatusInternalServerError)
 			return
 		}
 		if data != nil {
@@ -1014,7 +1014,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			// mget uses the same permissions as list
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationList, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1033,12 +1033,12 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			case "nointercept":
 				noIntercept, err = strconv.ParseBool(array[0])
 				if err != nil {
-					http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 					return
 				}
 			case "children":
 			default:
-				http.Error(w, "parameter '"+key+"': unknown query parameter", http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': unknown query parameter", http.StatusBadRequest)
 				return
 			}
 		}
@@ -1050,18 +1050,18 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 
 		resourceID := params[this+"_id"]
 		if resourceID == "all" {
-			http.Error(w, "all is not a valid "+this, http.StatusBadRequest)
+			core.WriteError(w, r, "all is not a valid "+this, http.StatusBadRequest)
 			return
 		}
 		if singleton {
 			if params[owner+"_id"] == "all" {
 				if resourceID == "" {
-					http.Error(w, "all is not a valid "+owner+"_id for requesting a single "+this+". Did you meant to say "+core.Plural(this)+"?", http.StatusBadRequest)
+					core.WriteError(w, r, "all is not a valid "+owner+"_id for requesting a single "+this+". Did you meant to say "+core.Plural(this)+"?", http.StatusBadRequest)
 					return
 				}
 				params[owner+"_id"] = resourceID
 			} else if resourceID != "" && resourceID != params[owner+"_id"] {
-				http.Error(w, "identifier mismatch for "+this, http.StatusBadRequest)
+				core.WriteError(w, r, "identifier mismatch for "+this, http.StatusBadRequest)
 				return
 			}
 		}
@@ -1083,11 +1083,11 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				var parentID uuid.UUID
 				err = b.db.QueryRow(r.Context(), singletonParentExistsQuery, &primaryID).Scan(&parentID)
 				if err == csql.ErrNoRows {
-					http.Error(w, "no such "+this, http.StatusNotFound)
+					core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 					return
 				} else if err != nil {
 					nillog.WithError(err).Errorf("Error 4788: cannot check parent of singleton")
-					http.Error(w, "Error 4788", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4788", http.StatusInternalServerError)
 					return
 				}
 
@@ -1103,7 +1103,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 					data, err := b.intercept(r.Context(), resource, core.OperationRead, primaryID, selectors, nil, jsonData)
 					if err != nil {
 						nillog.WithError(err).Errorf("Error 4751: interceptor")
-						http.Error(w, "Error 4751", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 4751", http.StatusInternalServerError)
 						return
 					}
 					if data != nil {
@@ -1125,7 +1125,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				}
 				return
 			}
-			http.Error(w, "no such "+this, http.StatusNotFound)
+			core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 			return
 		}
 		if err != nil {
@@ -1134,11 +1134,11 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			// Invalid UUIDs are reported as "invalid_text_representation" which is Code 22P02
 			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
 				status = http.StatusBadRequest
-				http.Error(w, "invalid uuid", status)
+				core.WriteError(w, r, "invalid uuid", status)
 				return
 			}
 			nillog.WithError(err).Errorf("Error 4727: cannot QueryRow")
-			http.Error(w, "Error 4727", status)
+			core.WriteError(w, r, "Error 4727", status)
 			return
 		}
 		mergeProperties(object)
@@ -1165,7 +1165,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			downloadURL, err := b.KssDriver.GetPreSignedURL(kss.Get, key, time.Second*time.Duration(validitySeconds))
 			if err != nil {
 				nillog.WithError(err).Errorf("Error 1736: get companion URL")
-				http.Error(w, "Error 1736", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 1736", http.StatusInternalServerError)
 				return
 			}
 			object["companion_download_url"] = downloadURL
@@ -1176,7 +1176,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		data, err := b.intercept(r.Context(), resource, core.OperationRead, *values[0].(*uuid.UUID), selectors, nil, jsonData)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4748: interceptor")
-			http.Error(w, "Error 4748", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4748", http.StatusInternalServerError)
 			return
 		}
 		if data != nil {
@@ -1192,19 +1192,19 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 					err = json.Unmarshal(jsonData, &object)
 					if err != nil {
 						nillog.WithError(err).Errorf("Error 4749: interceptor")
-						http.Error(w, "Error 4749", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 4749", http.StatusInternalServerError)
 						return
 					}
 				}
 
 				status, err := b.addChildrenToGetResponse(array, noIntercept, r, object)
 				if err != nil {
-					http.Error(w, err.Error(), status)
+					core.WriteError(w, r, err.Error(), status)
 					return
 				}
 				jsonData, _ = json.MarshalWithOption(object, json.DisableHTMLEscape())
 			default:
-				http.Error(w, "parameter '"+key+"': unknown query parameter", http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': unknown query parameter", http.StatusBadRequest)
 				return
 			}
 		}
@@ -1231,7 +1231,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationRead, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1245,25 +1245,25 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationUpdate, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
 
 		resourceID := params[this+"_id"]
 		if resourceID == "all" {
-			http.Error(w, "all is not a valid "+this, http.StatusBadRequest)
+			core.WriteError(w, r, "all is not a valid "+this, http.StatusBadRequest)
 			return
 		}
 		if singleton {
 			if params[owner+"_id"] == "all" {
 				if resourceID == "" {
-					http.Error(w, "all is not a valid "+owner+"_id for updating properties of a single "+this+". Did you meant to say "+core.Plural(this)+"?", http.StatusBadRequest)
+					core.WriteError(w, r, "all is not a valid "+owner+"_id for updating properties of a single "+this+". Did you meant to say "+core.Plural(this)+"?", http.StatusBadRequest)
 					return
 				}
 				params[owner+"_id"] = resourceID
 			} else if resourceID != "" && resourceID != params[owner+"_id"] {
-				http.Error(w, "identifier mismatch for "+this, http.StatusBadRequest)
+				core.WriteError(w, r, "identifier mismatch for "+this, http.StatusBadRequest)
 				return
 			}
 		}
@@ -1275,7 +1275,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			}
 		}
 		if !found {
-			http.Error(w, "unknown static property", http.StatusBadRequest)
+			core.WriteError(w, r, "unknown static property", http.StatusBadRequest)
 			return
 		}
 
@@ -1283,7 +1283,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 
 		value, err = url.PathUnescape(value)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("cannot unescape %s, err: %v", value, err), http.StatusBadRequest)
+			core.WriteError(w, r, fmt.Sprintf("cannot unescape %s, err: %v", value, err), http.StatusBadRequest)
 			return
 		}
 
@@ -1299,7 +1299,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4729: cannot BeginTx")
-			http.Error(w, "Error 4729", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4729", http.StatusInternalServerError)
 			return
 		}
 
@@ -1307,13 +1307,13 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		err = tx.QueryRow(r.Context(), query, queryParameters...).Scan(&primaryID)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, "no such "+this, http.StatusNotFound)
+			core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 			return
 		}
 		if err != nil {
 			tx.Rollback(context.Background())
 			nillog.WithError(err).Errorf("Error 4728: cannot QueryRow query:`%s`", query)
-			http.Error(w, "Error 4728", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4728", http.StatusInternalServerError)
 			return
 		}
 		notification := map[string]string{
@@ -1323,7 +1323,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		err = b.commitWithNotification(r.Context(), tx, resource, core.OperationUpdate, primaryID, notificationJSON)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4744: sqlQuery `%s`", query)
-			http.Error(w, "Error 4744", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4744", http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -1340,37 +1340,37 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationDelete, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
 		resourceID := params[this+"_id"]
 		if resourceID == "all" {
-			http.Error(w, "all is not a valid "+this, http.StatusBadRequest)
+			core.WriteError(w, r, "all is not a valid "+this, http.StatusBadRequest)
 			return
 		}
 		if singleton {
 			if params[owner+"_id"] == "all" {
 				if resourceID == "" {
-					http.Error(w, "all is not a valid "+owner+"_id for deleting a single "+this+". Did you meant to say "+core.Plural(this)+"?", http.StatusBadRequest)
+					core.WriteError(w, r, "all is not a valid "+owner+"_id for deleting a single "+this+". Did you meant to say "+core.Plural(this)+"?", http.StatusBadRequest)
 					return
 				}
 				params[owner+"_id"] = resourceID
 			} else if resourceID != "" && resourceID != params[owner+"_id"] {
-				http.Error(w, "identifier mismatch for "+this, http.StatusBadRequest)
+				core.WriteError(w, r, "identifier mismatch for "+this, http.StatusBadRequest)
 				return
 			}
 		}
 
 		primaryID, err := uuid.Parse(params[columns[0]])
 		if err != nil {
-			http.Error(w, "broken primary identifier", http.StatusBadRequest)
+			core.WriteError(w, r, "broken primary identifier", http.StatusBadRequest)
 			return
 		}
 
 		_, err = b.intercept(r.Context(), resource, core.OperationDelete, primaryID, selectors, nil, nil)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -1382,7 +1382,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4729: cannot BeginTx")
-			http.Error(w, "Error 4729", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4729", http.StatusInternalServerError)
 			return
 		}
 
@@ -1391,13 +1391,13 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		err = tx.QueryRow(r.Context(), deleteQuery+sqlWhereOne+sqlReturnObject, queryParameters...).Scan(values...)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, "no such "+this, http.StatusNotFound)
+			core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 			return
 		}
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4730: cannot QueryRow")
-			http.Error(w, "Error 4730", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4730", http.StatusInternalServerError)
 			return
 		}
 		if rc.needsKSS && b.KssDriver != nil {
@@ -1428,7 +1428,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		}
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4750: cannot QueryRow")
-			http.Error(w, "Error 4750", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4750", http.StatusInternalServerError)
 			return
 		}
 		if slices.Contains(rc.AuditLogs, AuditLogDelete) {
@@ -1453,7 +1453,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationClear, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1474,7 +1474,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		urlQuery := r.URL.Query()
 		for key, array := range urlQuery {
 			if key != "filter" && key != "search" && len(array) > 1 {
-				http.Error(w, "illegal parameter array '"+key+"'", http.StatusBadRequest)
+				core.WriteError(w, r, "illegal parameter array '"+key+"'", http.StatusBadRequest)
 				return
 			}
 			value := array[0]
@@ -1532,21 +1532,21 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			}
 			if err != nil {
 				rlog.Errorf("parameter '%s': %s", key, err.Error())
-				http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
 
 		_, err = b.intercept(r.Context(), resource, core.OperationClear, uuid.UUID{}, selectors, parameters, nil)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4731: BeginTx")
-			http.Error(w, "Error 4731", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4731", http.StatusInternalServerError)
 			return
 		}
 
@@ -1581,7 +1581,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4732: sqlQuery `%s`", sqlQuery)
-			http.Error(w, "Error 4732", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4732", http.StatusInternalServerError)
 			return
 		}
 		defer rows.Close()
@@ -1593,7 +1593,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				err := rows.Scan(values...)
 				if err != nil {
 					rlog.WithError(err).Errorf("Error 4725: cannot scan values")
-					http.Error(w, "Error 4725", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4725", http.StatusInternalServerError)
 					return
 				}
 				var key string
@@ -1621,7 +1621,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		err = b.commitWithNotification(r.Context(), tx, resource, core.OperationClear, uuid.UUID{}, notificationJSON)
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4770: sqlQuery `%s`", sqlQuery)
-			http.Error(w, "Error 4770", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4770", http.StatusInternalServerError)
 			return
 		}
 
@@ -1662,14 +1662,14 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			if r.Header.Get("Content-Encoding") == "gzip" || r.Header.Get("Kurbisio-Content-Encoding") == "gzip" {
 				body, err = gzip.NewReader(r.Body)
 				if err != nil {
-					http.Error(w, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
 					return
 				}
 			}
 
 			err := json.NewDecoder(body).Decode(&bodyJSON)
 			if err != nil {
-				http.Error(w, "invalid json data: "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "invalid json data: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
@@ -1704,7 +1704,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			param := params[k]
 			// identifiers in the url parameters must match the ones in the json document
 			if ok && param != "all" && param != value.(string) {
-				http.Error(w, "illegal "+k, http.StatusBadRequest)
+				core.WriteError(w, r, "illegal "+k, http.StatusBadRequest)
 				return
 			}
 			// if we have no identifier in the url parameters, but in the json document, use
@@ -1713,7 +1713,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				if ok && value != "00000000-0000-0000-0000-000000000000" {
 					values[i] = value
 				} else {
-					http.Error(w, "missing "+columns[i], http.StatusBadRequest)
+					core.WriteError(w, r, "missing "+columns[i], http.StatusBadRequest)
 					return
 				}
 			} else {
@@ -1739,7 +1739,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				rlog.Errorf("ERROR: invalid configuration for resource %s, schemaID %s is unknown. Validation is deactivated for this resource", rc.Resource, rc.SchemaID)
 			} else if err := b.JsonValidator.ValidateString(string(jsonData), rc.SchemaID); err != nil {
 				rlog.WithError(err).Errorf("document does not follow schemaID %s: %v.  Document: %v", rc.SchemaID, err, string(jsonData))
-				http.Error(w, fmt.Sprintf("document does not follow schemaID %s: %v", rc.SchemaID, err), http.StatusBadRequest)
+				core.WriteError(w, r, fmt.Sprintf("document does not follow schemaID %s: %v", rc.SchemaID, err), http.StatusBadRequest)
 				return
 			}
 		}
@@ -1751,7 +1751,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			if ok {
 				primaryUUID, err = uuid.Parse(primaryString)
 				if err != nil {
-					http.Error(w, "broken primary identifier", http.StatusBadRequest)
+					core.WriteError(w, r, "broken primary identifier", http.StatusBadRequest)
 					return
 				}
 			}
@@ -1760,14 +1760,14 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if !force {
 			data, err := b.intercept(r.Context(), resource, core.OperationCreate, primaryUUID, selectors, nil, jsonData)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 				return
 			}
 			if data != nil {
 				err = json.Unmarshal(data, &bodyJSON)
 				if err != nil {
 					rlog.WithError(err).Error("Error 2733: interceptor")
-					http.Error(w, "Error 2733", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 2733", http.StatusInternalServerError)
 					return
 				}
 			}
@@ -1813,7 +1813,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			timestampAsString, _ := value.(string)
 			t, err := time.Parse(time.RFC3339, timestampAsString)
 			if err != nil {
-				http.Error(w, "illegal timestamp: "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "illegal timestamp: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			if !t.IsZero() {
@@ -1826,14 +1826,14 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4733: BeginTx")
-			http.Error(w, "Error 4733", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4733", http.StatusInternalServerError)
 			return
 		}
 		var id uuid.UUID
 		err = tx.QueryRow(r.Context(), insertQuery, values...).Scan(&id)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, "singleton "+this+" already exists", http.StatusConflict)
+			core.WriteError(w, r, "singleton "+this+" already exists", http.StatusConflict)
 			return
 		} else if err != nil {
 			status := http.StatusInternalServerError
@@ -1859,7 +1859,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				rlog.WithError(err).Errorf("Error 4734: QueryRow query: `%s`", insertQuery)
 			}
 			tx.Rollback(context.Background())
-			http.Error(w, msg, status)
+			core.WriteError(w, r, msg, status)
 			return
 		}
 
@@ -1869,7 +1869,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4735: re-read object")
-			http.Error(w, "Error 4735", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4735", http.StatusInternalServerError)
 			return
 		}
 
@@ -1890,7 +1890,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			if err != nil {
 				tx.Rollback(context.Background())
 				rlog.WithError(err).Errorf("Error 5736: create companion URL")
-				http.Error(w, "Error 5736", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 5736", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -1905,7 +1905,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		}
 		if err != nil {
 			rlog.WithError(err).Error("Error 4737: commitWithNotification")
-			http.Error(w, "Error 4737", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4737", http.StatusInternalServerError)
 			return
 		}
 
@@ -1925,7 +1925,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationCreate, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1957,7 +1957,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if r.Header.Get("Content-Encoding") == "gzip" || r.Header.Get("Kurbisio-Content-Encoding") == "gzip" {
 			body, err = gzip.NewReader(r.Body)
 			if err != nil {
-				http.Error(w, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
@@ -1965,7 +1965,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		var bodyJSON map[string]interface{}
 		err = json.NewDecoder(body).Decode(&bodyJSON)
 		if err != nil {
-			http.Error(w, "invalid json data: "+err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, "invalid json data: "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -1975,7 +1975,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			var ok bool
 			primaryID, ok = bodyJSON[columns[0]].(string)
 			if !ok || primaryID == "00000000-0000-0000-0000-000000000000" {
-				http.Error(w, "missing "+columns[0], http.StatusBadRequest)
+				core.WriteError(w, r, "missing "+columns[0], http.StatusBadRequest)
 				return
 			}
 			params[columns[0]] = primaryID
@@ -1984,14 +1984,14 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationUpdate, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
 
 		if singleton {
 			if params[this+"_id"] != "" && params[this+"_id"] != primaryID {
-				http.Error(w, "identifier mismatch for "+this, http.StatusBadRequest)
+				core.WriteError(w, r, "identifier mismatch for "+this, http.StatusBadRequest)
 				return
 			}
 		}
@@ -2004,7 +2004,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4736: Update of resource `%s`", resource)
-			http.Error(w, "Error 4736", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4736", http.StatusInternalServerError)
 			return
 		}
 
@@ -2021,14 +2021,14 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			} else if r.Method == http.MethodPatch {
 				// cannot patch an object which does not exist
 				tx.Rollback(context.Background())
-				http.Error(w, "no such "+this, http.StatusNotFound)
+				core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 				return
 			} else if b.authorizationEnabled {
 				// normal upsert, check whether we can create the object
 				auth := access.AuthorizationFromContext(r.Context())
 				if !auth.IsAuthorized(core.OperationCreate, params, rc.Permits) {
 					tx.Rollback(context.Background())
-					http.Error(w, "no such "+this, http.StatusNotFound)
+					core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 					return
 				}
 			}
@@ -2048,13 +2048,13 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				goto Retry
 			}
 			tx.Rollback(context.Background())
-			http.Error(w, rec.Body.String(), rec.Code)
+			core.WriteError(w, r, rec.Body.String(), rec.Code)
 			return
 		}
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Error("Error 4737: Rollback")
-			http.Error(w, "Error 4737", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4737", http.StatusInternalServerError)
 			return
 		}
 		// Verify the stored scope before exposing it in a revision conflict.
@@ -2062,7 +2062,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		for i := 0; i < propertiesIndex; i++ {
 			if params[columns[i]] != "all" && params[columns[i]] != current[i].(*uuid.UUID).String() {
 				tx.Rollback(context.Background())
-				http.Error(w, "no such "+this, http.StatusNotFound)
+				core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 				return
 			}
 		}
@@ -2071,9 +2071,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			// revision does not match, return conflict status with the conflicting object
 			mergeProperties(object)
 			jsonData, _ := json.MarshalWithOption(object, json.DisableHTMLEscape())
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusConflict)
-			w.Write(jsonData)
+			core.WriteRevisionConflict(w, r, jsonData)
 			return
 		}
 		mergeProperties(object)
@@ -2123,7 +2121,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			// validate that the paramaters  match the object
 			if params[k] != "all" && params[k] != idAsString {
 				tx.Rollback(context.Background())
-				http.Error(w, "no such "+this, http.StatusNotFound)
+				core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 				return
 			}
 
@@ -2132,7 +2130,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			// zero uuid counts as no uuid
 			if ok && value != "00000000-0000-0000-0000-000000000000" && value != idAsString {
 				tx.Rollback(context.Background())
-				http.Error(w, "illegal "+k, http.StatusBadRequest)
+				core.WriteError(w, r, "illegal "+k, http.StatusBadRequest)
 				return
 			}
 			// update the bodyJSON so we can validate
@@ -2148,7 +2146,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				tx.Rollback(context.Background())
 				rlog.WithError(err).Errorf("properties '%v' field does not follow schemaID %s",
 					string(jsonData), rc.SchemaID)
-				http.Error(w, fmt.Sprintf("document '%v' field does not follow schemaID %s, %v",
+				core.WriteError(w, r, fmt.Sprintf("document '%v' field does not follow schemaID %s, %v",
 					string(jsonData), rc.SchemaID, err), http.StatusBadRequest)
 				return
 			}
@@ -2158,7 +2156,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			data, err := b.intercept(r.Context(), resource, core.OperationUpdate, primaryUUID, selectors, nil, jsonData)
 			if err != nil {
 				tx.Rollback(context.Background())
-				http.Error(w, err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 				return
 			}
 			if data != nil {
@@ -2166,7 +2164,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 				if err != nil {
 					tx.Rollback(context.Background())
 					rlog.WithError(err).Errorf("Error 4738: interceptor")
-					http.Error(w, "Error 4738", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4738", http.StatusInternalServerError)
 					return
 				}
 			}
@@ -2200,7 +2198,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			value, ok := bodyJSON[columns[i]]
 			if !ok {
 				tx.Rollback(context.Background())
-				http.Error(w, "missing property or index "+columns[i], http.StatusBadRequest)
+				core.WriteError(w, r, "missing property or index "+columns[i], http.StatusBadRequest)
 				return
 			}
 			values[i] = value
@@ -2211,7 +2209,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			timestampAsString, _ := value.(string)
 			t, err := time.Parse(time.RFC3339, timestampAsString)
 			if err != nil {
-				http.Error(w, "illegal timestamp: "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "illegal timestamp: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			if !t.IsZero() {
@@ -2224,12 +2222,12 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		err = tx.QueryRow(r.Context(), updateQuery, values...).Scan(&primaryID)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		} else if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4739: update object")
-			http.Error(w, "Error 4739", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4739", http.StatusInternalServerError)
 			return
 		}
 
@@ -2239,7 +2237,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4740: re-read object")
-			http.Error(w, "Error 4740", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4740", http.StatusInternalServerError)
 			return
 		}
 		mergeProperties(response)
@@ -2262,7 +2260,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 			if err != nil {
 				tx.Rollback(context.Background())
 				rlog.WithError(err).Errorf("Error 5736: create companion URL")
-				http.Error(w, "Error 5736", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 5736", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -2274,7 +2272,7 @@ func (b *Backend) createCollectionResource(router *mux.Router, rc CollectionConf
 		}
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4739: commitWithNotification")
-			http.Error(w, "Error 4739", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4739", http.StatusInternalServerError)
 			return
 		}
 

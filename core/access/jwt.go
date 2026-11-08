@@ -20,6 +20,7 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
+	"github.com/relabs-tech/kurbisio/core"
 	"github.com/relabs-tech/kurbisio/core/csql"
 	"github.com/relabs-tech/kurbisio/core/logger"
 	"github.com/relabs-tech/kurbisio/core/registry"
@@ -157,7 +158,7 @@ func NewJwtMiddelware(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 			}
 
 			if err != nil || !token.Valid || !foundIssuer {
-				http.Error(w, "invalid token", http.StatusUnauthorized)
+				core.WriteError(w, r, "invalid token", http.StatusUnauthorized)
 				return
 			}
 
@@ -168,7 +169,7 @@ func NewJwtMiddelware(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 				// unless we do not have an email, then we use the subject
 				identity = claims.Issuer + "|" + claims.Subject
 			} else {
-				http.Error(w, "invalid token", http.StatusUnauthorized)
+				core.WriteError(w, r, "invalid token", http.StatusUnauthorized)
 				return
 			}
 
@@ -187,7 +188,7 @@ func NewJwtMiddelware(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 
 				if err != nil && err != pgx.ErrNoRows {
 					rlog.WithError(err).Errorf("Error 4723: cannot execute authorization query `%s`", authQuery)
-					http.Error(w, "Error 4723", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4723", http.StatusInternalServerError)
 					return
 				}
 				if err == nil {
@@ -332,7 +333,7 @@ func NewJwtMiddelware2(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 			}
 
 			if err != nil || !token.Valid || !foundIssuer {
-				http.Error(w, "invalid token", http.StatusUnauthorized)
+				core.WriteError(w, r, "invalid token", http.StatusUnauthorized)
 				return
 			}
 
@@ -340,7 +341,7 @@ func NewJwtMiddelware2(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 				// unless we do not have an email, then we use the subject
 				identity = claims.Issuer + "|" + claims.Subject
 			} else {
-				http.Error(w, "invalid token", http.StatusUnauthorized)
+				core.WriteError(w, r, "invalid token", http.StatusUnauthorized)
 				return
 			}
 
@@ -374,7 +375,7 @@ func NewJwtMiddelware2(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 			if err != nil && err != pgx.ErrNoRows {
 				if err != pgx.ErrNoRows {
 					rlog.WithError(err).Errorf("Error 4723: cannot execute authorization query `%s`", authQuery)
-					http.Error(w, "Error 4723", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4723", http.StatusInternalServerError)
 					return
 				}
 			}
@@ -386,7 +387,7 @@ func NewJwtMiddelware2(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 				if err != nil && err != pgx.ErrNoRows {
 					if err != pgx.ErrNoRows {
 						rlog.WithError(err).Errorf("Error 4723: cannot execute authorization query `%s`", authQuery)
-						http.Error(w, "Error 4723", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 4723", http.StatusInternalServerError)
 						return
 					}
 				}
@@ -408,7 +409,7 @@ func NewJwtMiddelware2(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 				err = jmb.DB.QueryRow(r.Context(), query, authID, identity, emailIdentity).Scan(&authID)
 				if err != nil {
 					rlog.WithError(err).Errorf("Error 4924: cannot execute update account query `%s`", query)
-					http.Error(w, "Error 4924", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4924", http.StatusInternalServerError)
 					return
 
 				}

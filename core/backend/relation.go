@@ -391,7 +391,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		var withCompanionUrls bool
 		for key, array := range urlQuery {
 			if key != "filter" && len(array) > 1 {
-				http.Error(w, "illegal parameter array '"+key+"'", http.StatusBadRequest)
+				core.WriteError(w, r, "illegal parameter array '"+key+"'", http.StatusBadRequest)
 				return
 			}
 			value := array[0]
@@ -473,20 +473,20 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			case "metaonly":
 				metaonly, err = strconv.ParseBool(array[0])
 				if err != nil {
-					http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 					return
 				}
 
 			case "with_companion_urls":
 				withCompanionUrls, err = strconv.ParseBool(array[0])
 				if err != nil {
-					http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 					return
 				}
 
 			case "left", "right":
 				if rc.NonDirectional {
-					http.Error(w, "parameter '"+key+"' is not available for non-directional relations, use 'either'", http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"' is not available for non-directional relations, use 'either'", http.StatusBadRequest)
 					return
 				}
 				params[key] = value
@@ -503,7 +503,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			parameters[key] = value
 			if err != nil {
 				nillog.Errorf("parameter '%s': %s", key, err.Error())
-				http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 		}
@@ -517,7 +517,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			params[left+"_id"] = p
 			if len(params["left"]) > 0 || len(params["right"]) > 0 {
 				nillog.Errorf("parameter 'either' conflicts with left or right")
-				http.Error(w, "parameter 'either' conflicts with left or right", http.StatusBadRequest)
+				core.WriteError(w, r, "parameter 'either' conflicts with left or right", http.StatusBadRequest)
 				return
 			}
 			params["left"] = p
@@ -534,7 +534,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationList, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -555,7 +555,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		// Check mutual exclusion of page and next_token
 		pageProvided := urlQuery.Has("page")
 		if useCursorPagination && pageProvided {
-			http.Error(w, "page and next_token parameters are mutually exclusive", http.StatusBadRequest)
+			core.WriteError(w, r, "page and next_token parameters are mutually exclusive", http.StatusBadRequest)
 			return
 		}
 
@@ -675,7 +675,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		rows, err := b.db.Query(r.Context(), sqlQuery, queryParameters...)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4721: cannot execute query `%s` %+v", sqlQuery, queryParameters)
-			http.Error(w, "Error 4721", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4721", http.StatusInternalServerError)
 			return
 		}
 
@@ -693,7 +693,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			err := rows.Scan(values...)
 			if err != nil {
 				nillog.WithError(err).Errorf("Error 4725: cannot scan values")
-				http.Error(w, "Error 4725", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 4725", http.StatusInternalServerError)
 				return
 			}
 			rowCount++
@@ -722,7 +722,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 					uploadURL, err = b.KssDriver.GetPreSignedURL(kss.Get, key, time.Second*time.Duration(validitySeconds))
 					if err != nil {
 						nillog.WithError(err).Errorf("Error 5736: list companion URL")
-						http.Error(w, "Error 5736", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 5736", http.StatusInternalServerError)
 						return
 					}
 					object["companion_download_url"] = uploadURL
@@ -751,7 +751,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		data, err := b.intercept(r.Context(), resource, core.OperationList, uuid.UUID{}, selectors, parameters, jsonData)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4726: cannot request interceptors")
-			http.Error(w, "Error 4726", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4726", http.StatusInternalServerError)
 			return
 		}
 		if data != nil {
@@ -781,7 +781,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				rows, err := b.db.Query(r.Context(), sqlQuery, queryParameters...)
 				if err != nil {
 					nillog.WithError(err).Errorf("Error 4722: cannot execute query `%s` %v", sqlQuery, queryParameters)
-					http.Error(w, "Error 4722", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4722", http.StatusInternalServerError)
 					return
 				}
 				defer rows.Close()
@@ -791,7 +791,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 					err := rows.Scan(values...)
 					if err != nil {
 						nillog.WithError(err).Errorf("Error 4725: cannot scan values")
-						http.Error(w, "Error 4725", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 4725", http.StatusInternalServerError)
 						return
 					}
 				}
@@ -831,7 +831,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationRead, params, rc.Permits) {
 				fmt.Printf("Not authorized to read %s with params %v and permits %v\n", this, params, rc.Permits)
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -852,12 +852,12 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			case "nointercept":
 				noIntercept, err = strconv.ParseBool(array[0])
 				if err != nil {
-					http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 					return
 				}
 			case "children":
 			default:
-				http.Error(w, "parameter '"+key+"': unknown query parameter", http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': unknown query parameter", http.StatusBadRequest)
 				return
 			}
 		}
@@ -875,7 +875,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		values, object := createScanValuesAndObject(&time.Time{}, new(int))
 		err = b.db.QueryRow(r.Context(), readQuery+sqlWhereOne+";", queryParameters...).Scan(values...)
 		if err == csql.ErrNoRows {
-			http.Error(w, "no such "+this, http.StatusNotFound)
+			core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 			return
 		}
 		if err != nil {
@@ -884,11 +884,11 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			// Invalid UUIDs are reported as "invalid_text_representation" which is Code 22P02
 			if pgErr, ok := err.(*pgconn.PgError); ok && pgErr.Code == "22P02" {
 				status = http.StatusBadRequest
-				http.Error(w, "invalid uuid", status)
+				core.WriteError(w, r, "invalid uuid", status)
 				return
 			}
 			nillog.WithError(err).Errorf("Error 4727: cannot QueryRow")
-			http.Error(w, "Error 4727", status)
+			core.WriteError(w, r, "Error 4727", status)
 			return
 		}
 		mergeProperties(object)
@@ -915,7 +915,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			downloadURL, err := b.KssDriver.GetPreSignedURL(kss.Get, key, time.Second*time.Duration(validitySeconds))
 			if err != nil {
 				nillog.WithError(err).Errorf("Error 1736: get companion URL")
-				http.Error(w, "Error 1736", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 1736", http.StatusInternalServerError)
 				return
 			}
 			object["companion_download_url"] = downloadURL
@@ -926,7 +926,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		data, err := b.intercept(r.Context(), resource, core.OperationRead, uuid.Nil, selectors, nil, jsonData)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4748: interceptor")
-			http.Error(w, "Error 4748", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4748", http.StatusInternalServerError)
 			return
 		}
 		if data != nil {
@@ -942,19 +942,19 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 					err = json.Unmarshal(jsonData, &object)
 					if err != nil {
 						nillog.WithError(err).Errorf("Error 4749: interceptor")
-						http.Error(w, "Error 4749", http.StatusInternalServerError)
+						core.WriteError(w, r, "Error 4749", http.StatusInternalServerError)
 						return
 					}
 				}
 
 				status, err := b.addChildrenToGetResponse(array, noIntercept, r, object)
 				if err != nil {
-					http.Error(w, err.Error(), status)
+					core.WriteError(w, r, err.Error(), status)
 					return
 				}
 				jsonData, _ = json.MarshalWithOption(object, json.DisableHTMLEscape())
 			default:
-				http.Error(w, "parameter '"+key+"': unknown query parameter", http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': unknown query parameter", http.StatusBadRequest)
 				return
 			}
 		}
@@ -992,7 +992,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationUpdate, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1013,7 +1013,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			}
 		}
 		if !found {
-			http.Error(w, "unknown static property", http.StatusBadRequest)
+			core.WriteError(w, r, "unknown static property", http.StatusBadRequest)
 			return
 		}
 
@@ -1021,7 +1021,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 
 		value, err = url.PathUnescape(value)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("cannot unescape %s, err: %v", value, err), http.StatusBadRequest)
+			core.WriteError(w, r, fmt.Sprintf("cannot unescape %s, err: %v", value, err), http.StatusBadRequest)
 			return
 		}
 
@@ -1037,7 +1037,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4729: cannot BeginTx")
-			http.Error(w, "Error 4729", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4729", http.StatusInternalServerError)
 			return
 		}
 
@@ -1045,13 +1045,13 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		err = tx.QueryRow(r.Context(), query, queryParameters...).Scan(&leftID, &rightID)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, "no such "+this, http.StatusNotFound)
+			core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 			return
 		}
 		if err != nil {
 			tx.Rollback(context.Background())
 			nillog.WithError(err).Errorf("Error 4728: cannot QueryRow query:`%s`", query)
-			http.Error(w, "Error 4728", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4728", http.StatusInternalServerError)
 			return
 		}
 		notification := map[string]string{
@@ -1063,7 +1063,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		err = b.commitWithNotification(r.Context(), tx, resource, core.OperationUpdate, uuid.Nil, notificationJSON)
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4744: sqlQuery `%s`", query)
-			http.Error(w, "Error 4744", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4744", http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -1089,7 +1089,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationDelete, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1105,7 +1105,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 
 		_, err = b.intercept(r.Context(), resource, core.OperationDelete, uuid.Nil, selectors, nil, nil)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -1117,7 +1117,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4729: cannot BeginTx")
-			http.Error(w, "Error 4729", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4729", http.StatusInternalServerError)
 			return
 		}
 
@@ -1126,13 +1126,13 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		err = tx.QueryRow(r.Context(), deleteQuery+sqlWhereOne+sqlReturnObject, queryParameters...).Scan(values...)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, "no such "+this, http.StatusNotFound)
+			core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 			return
 		}
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4730: cannot QueryRow")
-			http.Error(w, "Error 4730", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4730", http.StatusInternalServerError)
 			return
 		}
 		if rc.needsKSS && b.KssDriver != nil {
@@ -1163,7 +1163,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		}
 		if err != nil {
 			nillog.WithError(err).Errorf("Error 4750: cannot QueryRow")
-			http.Error(w, "Error 4750", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4750", http.StatusInternalServerError)
 			return
 		}
 		if slices.Contains(rc.AuditLogs, AuditLogDelete) {
@@ -1196,7 +1196,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		for key, array := range urlQuery {
 			var err error
 			if len(array) > 1 {
-				http.Error(w, "illegal parameter array '"+key+"'", http.StatusBadRequest)
+				core.WriteError(w, r, "illegal parameter array '"+key+"'", http.StatusBadRequest)
 				return
 			}
 			value := array[0]
@@ -1228,7 +1228,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 
 			case "left", "right":
 				if rc.NonDirectional {
-					http.Error(w, "parameter '"+key+"' is not available for non-directional relations, use 'either'", http.StatusBadRequest)
+					core.WriteError(w, r, "parameter '"+key+"' is not available for non-directional relations, use 'either'", http.StatusBadRequest)
 					return
 				}
 				params[key] = value
@@ -1244,7 +1244,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 
 			if err != nil {
 				rlog.Errorf("parameter '%s': %s", key, err.Error())
-				http.Error(w, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "parameter '"+key+"': "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			parameters[key] = value
@@ -1259,7 +1259,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			params[left+"_id"] = p
 			if len(params["left"]) > 0 || len(params["right"]) > 0 {
 				nillog.Errorf("parameter 'either' conflicts with left or right")
-				http.Error(w, "parameter 'either' conflicts with left or right", http.StatusBadRequest)
+				core.WriteError(w, r, "parameter 'either' conflicts with left or right", http.StatusBadRequest)
 				return
 			}
 			params["left"] = p
@@ -1276,7 +1276,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationClear, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1301,14 +1301,14 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 
 		_, err = b.intercept(r.Context(), resource, core.OperationClear, uuid.Nil, selectors, parameters, nil)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		}
 
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4731: BeginTx")
-			http.Error(w, "Error 4731", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4731", http.StatusInternalServerError)
 			return
 		}
 
@@ -1342,7 +1342,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4732: sqlQuery `%s`", sqlQuery)
-			http.Error(w, "Error 4732", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4732", http.StatusInternalServerError)
 			return
 		}
 		defer rows.Close()
@@ -1354,7 +1354,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				err := rows.Scan(values...)
 				if err != nil {
 					rlog.WithError(err).Errorf("Error 4725: cannot scan values")
-					http.Error(w, "Error 4725", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4725", http.StatusInternalServerError)
 					return
 				}
 				var key string
@@ -1382,7 +1382,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		err = b.commitWithNotification(r.Context(), tx, resource, core.OperationClear, uuid.UUID{}, notificationJSON)
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4770: sqlQuery `%s`", sqlQuery)
-			http.Error(w, "Error 4770", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4770", http.StatusInternalServerError)
 			return
 		}
 
@@ -1415,7 +1415,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			// we pick into the body to figure out if it was empty (which is allowed for relations)
 			body, err := io.ReadAll(r.Body)
 			if err != nil {
-				http.Error(w, "cannot read body: "+err.Error(), http.StatusInternalServerError)
+				core.WriteError(w, r, "cannot read body: "+err.Error(), http.StatusInternalServerError)
 				return
 			}
 			defer r.Body.Close()
@@ -1428,14 +1428,14 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				if r.Header.Get("Content-Encoding") == "gzip" || r.Header.Get("Kurbisio-Content-Encoding") == "gzip" {
 					body, err = gzip.NewReader(r.Body)
 					if err != nil {
-						http.Error(w, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
+						core.WriteError(w, r, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
 						return
 					}
 				}
 
 				err := json.NewDecoder(body).Decode(&bodyJSON)
 				if err != nil {
-					http.Error(w, "invalid json data: "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "invalid json data: "+err.Error(), http.StatusBadRequest)
 					return
 				}
 
@@ -1464,7 +1464,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			param := params[k]
 			// identifiers in the url parameters must match the ones in the json document
 			if ok && param != "" && param != "all" && param != value.(string) {
-				http.Error(w, "illegal "+k+": "+param, http.StatusBadRequest)
+				core.WriteError(w, r, "illegal "+k+": "+param, http.StatusBadRequest)
 				return
 			}
 			// if we have no identifier in the url parameters, but in the json document, use
@@ -1473,7 +1473,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				if ok && value != "00000000-0000-0000-0000-000000000000" {
 					values[i] = value
 				} else {
-					http.Error(w, "missing "+columns[i], http.StatusBadRequest)
+					core.WriteError(w, r, "missing "+columns[i], http.StatusBadRequest)
 					return
 				}
 			} else {
@@ -1491,12 +1491,12 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		// validate ids
 		_, err = uuid.Parse(values[0].(string))
 		if err != nil {
-			http.Error(w, "illegal "+columns[0]+": "+err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, "illegal "+columns[0]+": "+err.Error(), http.StatusBadRequest)
 			return
 		}
 		_, err = uuid.Parse(values[1].(string))
 		if err != nil {
-			http.Error(w, "illegal "+columns[1]+": "+err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, "illegal "+columns[1]+": "+err.Error(), http.StatusBadRequest)
 			return
 		}
 
@@ -1517,7 +1517,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			} else if err := b.JsonValidator.ValidateString(string(jsonData), rc.SchemaID); err != nil {
 				rlog.WithError(err).Errorf("properties '%v' field does not follow schemaID %s",
 					string(jsonData), rc.SchemaID)
-				http.Error(w, fmt.Sprintf("document '%v' field does not follow schemaID %s, %v",
+				core.WriteError(w, r, fmt.Sprintf("document '%v' field does not follow schemaID %s, %v",
 					string(jsonData), rc.SchemaID, err), http.StatusBadRequest)
 				return
 			}
@@ -1531,14 +1531,14 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 
 			data, err := b.intercept(r.Context(), resource, core.OperationCreate, uuid.Nil, selectors, nil, jsonData)
 			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 				return
 			}
 			if data != nil {
 				err = json.Unmarshal(data, &bodyJSON)
 				if err != nil {
 					rlog.WithError(err).Error("Error 2733: interceptor")
-					http.Error(w, "Error 2733", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 2733", http.StatusInternalServerError)
 					return
 				}
 			}
@@ -1584,7 +1584,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			timestampAsString, _ := value.(string)
 			t, err := time.Parse(time.RFC3339Nano, timestampAsString)
 			if err != nil {
-				http.Error(w, "illegal timestamp: "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "illegal timestamp: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			if !t.IsZero() {
@@ -1597,7 +1597,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4733: BeginTx")
-			http.Error(w, "Error 4733", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4733", http.StatusInternalServerError)
 			return
 		}
 
@@ -1605,7 +1605,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		err = tx.QueryRow(r.Context(), insertQuery, values...).Scan(&leftID, &rightID)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, "relation "+this+" already exists", http.StatusUnprocessableEntity)
+			core.WriteError(w, r, "relation "+this+" already exists", http.StatusUnprocessableEntity)
 			return
 		} else if err != nil {
 			status := http.StatusInternalServerError
@@ -1630,7 +1630,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				rlog.WithError(err).Errorf("Error 4734: QueryRow query: `%s`", insertQuery)
 			}
 			tx.Rollback(context.Background())
-			http.Error(w, msg, status)
+			core.WriteError(w, r, msg, status)
 			return
 		}
 
@@ -1640,7 +1640,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4735: re-read object")
-			http.Error(w, "Error 4735", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4735", http.StatusInternalServerError)
 			return
 		}
 
@@ -1661,7 +1661,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			if err != nil {
 				tx.Rollback(context.Background())
 				rlog.WithError(err).Errorf("Error 5736: create companion URL")
-				http.Error(w, "Error 5736", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 5736", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -1676,7 +1676,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		}
 		if err != nil {
 			rlog.WithError(err).Error("Error 4737: commitWithNotification")
-			http.Error(w, "Error 4737", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4737", http.StatusInternalServerError)
 			return
 		}
 
@@ -1716,7 +1716,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		// we pick into the body to figure out if it was empty (which is allowed for relations)
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
-			http.Error(w, "cannot read body: "+err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, "cannot read body: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		defer r.Body.Close()
@@ -1730,14 +1730,14 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			if r.Header.Get("Content-Encoding") == "gzip" || r.Header.Get("Kurbisio-Content-Encoding") == "gzip" {
 				body, err = gzip.NewReader(r.Body)
 				if err != nil {
-					http.Error(w, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
+					core.WriteError(w, r, "invalid gzipped json data: "+err.Error(), http.StatusBadRequest)
 					return
 				}
 			}
 
 			err := json.NewDecoder(body).Decode(&bodyJSON)
 			if err != nil {
-				http.Error(w, "invalid json data: "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "invalid json data: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 
@@ -1748,7 +1748,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if leftParam == "" {
 			id, ok := bodyJSON[columns[0]].(string)
 			if !ok || id == "00000000-0000-0000-0000-000000000000" {
-				http.Error(w, "missing "+columns[0], http.StatusBadRequest)
+				core.WriteError(w, r, "missing "+columns[0], http.StatusBadRequest)
 				return
 			}
 			leftParam = id
@@ -1757,7 +1757,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if rightParam == "" {
 			id, ok := bodyJSON[columns[1]].(string)
 			if !ok || id == "00000000-0000-0000-0000-000000000000" {
-				http.Error(w, "missing "+columns[1], http.StatusBadRequest)
+				core.WriteError(w, r, "missing "+columns[1], http.StatusBadRequest)
 				return
 			}
 			rightParam = id
@@ -1772,7 +1772,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if b.authorizationEnabled {
 			auth := access.AuthorizationFromContext(r.Context())
 			if !auth.IsAuthorized(core.OperationUpdate, params, rc.Permits) {
-				http.Error(w, "not authorized", http.StatusUnauthorized)
+				access.WriteNotAuthorized(w, r)
 				return
 			}
 		}
@@ -1789,12 +1789,12 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 
 		leftID, err := uuid.Parse(leftParam)
 		if err != nil {
-			http.Error(w, "broken identifier", http.StatusBadRequest)
+			core.WriteError(w, r, "broken identifier", http.StatusBadRequest)
 			return
 		}
 		rightID, err := uuid.Parse(rightParam)
 		if err != nil {
-			http.Error(w, "broken identifier", http.StatusBadRequest)
+			core.WriteError(w, r, "broken identifier", http.StatusBadRequest)
 			return
 		}
 
@@ -1806,7 +1806,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		tx, err := b.db.Begin(r.Context())
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4736: Update of resource `%s`", resource)
-			http.Error(w, "Error 4736", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4736", http.StatusInternalServerError)
 			return
 		}
 
@@ -1821,14 +1821,14 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			if r.Method == http.MethodPatch {
 				// cannot patch an object which does not exist
 				tx.Rollback(context.Background())
-				http.Error(w, "no such "+this, http.StatusNotFound)
+				core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 				return
 			} else if b.authorizationEnabled {
 				// normal upsert, check whether we can create the object
 				auth := access.AuthorizationFromContext(r.Context())
 				if !auth.IsAuthorized(core.OperationCreate, params, rc.Permits) {
 					tx.Rollback(context.Background())
-					http.Error(w, "no such "+this, http.StatusNotFound)
+					core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 					return
 				}
 			}
@@ -1848,13 +1848,13 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				goto Retry
 			}
 			tx.Rollback(context.Background())
-			http.Error(w, rec.Body.String(), rec.Code)
+			core.WriteError(w, r, rec.Body.String(), rec.Code)
 			return
 		}
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Error("Error 4737: Rollback")
-			http.Error(w, "Error 4737", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4737", http.StatusInternalServerError)
 			return
 		}
 		// Verify the stored scope before exposing it in a revision conflict.
@@ -1862,7 +1862,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		for i := 0; i < propertiesIndex; i++ {
 			if params[columns[i]] != "all" && params[columns[i]] != current[i].(*uuid.UUID).String() {
 				tx.Rollback(context.Background())
-				http.Error(w, "no such "+this, http.StatusNotFound)
+				core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 				return
 			}
 		}
@@ -1871,9 +1871,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			// revision does not match, return conflict status with the conflicting object
 			mergeProperties(object)
 			jsonData, _ := json.MarshalWithOption(object, json.DisableHTMLEscape())
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusConflict)
-			w.Write(jsonData)
+			core.WriteRevisionConflict(w, r, jsonData)
 			return
 		}
 		mergeProperties(object)
@@ -1920,7 +1918,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			// validate that the paramaters  match the object
 			if params[k] != "all" && params[k] != idAsString {
 				tx.Rollback(context.Background())
-				http.Error(w, "no such "+this, http.StatusNotFound)
+				core.WriteError(w, r, "no such "+this, http.StatusNotFound)
 				return
 			}
 
@@ -1929,7 +1927,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			// zero uuid counts as no uuid
 			if ok && value != "00000000-0000-0000-0000-000000000000" && value != idAsString {
 				tx.Rollback(context.Background())
-				http.Error(w, "illegal "+k, http.StatusBadRequest)
+				core.WriteError(w, r, "illegal "+k, http.StatusBadRequest)
 				return
 			}
 			// update the bodyJSON so we can validate
@@ -1945,7 +1943,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				tx.Rollback(context.Background())
 				rlog.WithError(err).Errorf("properties '%v' field does not follow schemaID %s",
 					string(jsonData), rc.SchemaID)
-				http.Error(w, fmt.Sprintf("document '%v' field does not follow schemaID %s, %v",
+				core.WriteError(w, r, fmt.Sprintf("document '%v' field does not follow schemaID %s, %v",
 					string(jsonData), rc.SchemaID, err), http.StatusBadRequest)
 				return
 			}
@@ -1959,7 +1957,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			data, err := b.intercept(r.Context(), resource, core.OperationUpdate, uuid.Nil, selectors, nil, jsonData)
 			if err != nil {
 				tx.Rollback(context.Background())
-				http.Error(w, err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 				return
 			}
 			if data != nil {
@@ -1967,7 +1965,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				if err != nil {
 					tx.Rollback(context.Background())
 					rlog.WithError(err).Errorf("Error 4738: interceptor")
-					http.Error(w, "Error 4738", http.StatusInternalServerError)
+					core.WriteError(w, r, "Error 4738", http.StatusInternalServerError)
 					return
 				}
 			}
@@ -2001,7 +1999,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			value, ok := bodyJSON[columns[i]]
 			if !ok {
 				tx.Rollback(context.Background())
-				http.Error(w, "missing property or index "+columns[i], http.StatusBadRequest)
+				core.WriteError(w, r, "missing property or index "+columns[i], http.StatusBadRequest)
 				return
 			}
 			values[i] = value
@@ -2012,7 +2010,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			timestampAsString, _ := value.(string)
 			t, err := time.Parse(time.RFC3339, timestampAsString)
 			if err != nil {
-				http.Error(w, "illegal timestamp: "+err.Error(), http.StatusBadRequest)
+				core.WriteError(w, r, "illegal timestamp: "+err.Error(), http.StatusBadRequest)
 				return
 			}
 			if !t.IsZero() {
@@ -2025,12 +2023,12 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		err = tx.QueryRow(r.Context(), updateQuery, values...).Scan(&leftID, &rightID)
 		if err == csql.ErrNoRows {
 			tx.Rollback(context.Background())
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			core.WriteError(w, r, err.Error(), http.StatusBadRequest)
 			return
 		} else if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4739: update object")
-			http.Error(w, "Error 4739", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4739", http.StatusInternalServerError)
 			return
 		}
 
@@ -2040,7 +2038,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		if err != nil {
 			tx.Rollback(context.Background())
 			rlog.WithError(err).Errorf("Error 4740: re-read object")
-			http.Error(w, "Error 4740", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4740", http.StatusInternalServerError)
 			return
 		}
 		mergeProperties(response)
@@ -2063,7 +2061,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			if err != nil {
 				tx.Rollback(context.Background())
 				rlog.WithError(err).Errorf("Error 5736: create companion URL")
-				http.Error(w, "Error 5736", http.StatusInternalServerError)
+				core.WriteError(w, r, "Error 5736", http.StatusInternalServerError)
 				return
 			}
 		}
@@ -2075,7 +2073,7 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 		}
 		if err != nil {
 			rlog.WithError(err).Errorf("Error 4739: commitWithNotification")
-			http.Error(w, "Error 4739", http.StatusInternalServerError)
+			core.WriteError(w, r, "Error 4739", http.StatusInternalServerError)
 			return
 		}
 

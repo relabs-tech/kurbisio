@@ -168,7 +168,7 @@ func (a AuthToken) createHandler(router *mux.Router) http.HandlerFunc {
 		// Check if the user is authorized to create a token
 		auth := access.AuthorizationFromContext(r.Context())
 		if auth == nil {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			core.WriteError(w, r, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
 
@@ -177,7 +177,7 @@ func (a AuthToken) createHandler(router *mux.Router) http.HandlerFunc {
 		ioDecoder := json.NewDecoder(r.Body)
 		if err := ioDecoder.Decode(&request); err != nil {
 			rlog.Errorln("Failed to decode request body:", err)
-			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			core.WriteError(w, r, "Invalid request body", http.StatusBadRequest)
 			return
 		}
 
@@ -188,18 +188,18 @@ func (a AuthToken) createHandler(router *mux.Router) http.HandlerFunc {
 		token, metadata, err := generateToken(request.Description, request.ExpireAt)
 		if err != nil {
 			rlog.Errorln("Failed to generate token:", err)
-			http.Error(w, "Failed to generate token", http.StatusInternalServerError)
+			core.WriteError(w, r, "Failed to generate token", http.StatusInternalServerError)
 			return
 		}
 
 		accountID, ok := auth.Selector("account_id")
 		if !ok {
-			http.Error(w, "Account ID not found in authorization", http.StatusUnauthorized)
+			core.WriteError(w, r, "Account ID not found in authorization", http.StatusUnauthorized)
 			return
 		}
 		accountUUID, err := uuid.Parse(accountID)
 		if err != nil {
-			http.Error(w, "Invalid account ID", http.StatusInternalServerError)
+			core.WriteError(w, r, "Invalid account ID", http.StatusInternalServerError)
 			return
 		}
 		metadata.AccountID = accountUUID
@@ -214,7 +214,7 @@ func (a AuthToken) createHandler(router *mux.Router) http.HandlerFunc {
 			Collection("account/token_metadata").Item(metadata.TokenID).Upsert(withoutSecretMetadata, nil)
 
 		if err != nil {
-			http.Error(w, "Failed to store token metadata", http.StatusInternalServerError)
+			core.WriteError(w, r, "Failed to store token metadata", http.StatusInternalServerError)
 			return
 		}
 
@@ -222,7 +222,7 @@ func (a AuthToken) createHandler(router *mux.Router) http.HandlerFunc {
 			Collection("account/token_metadata").Item(metadata.TokenID).Subcollection("token").Singleton().Upsert(token, nil)
 		if err != nil {
 			rlog.WithError(err).Errorln("Failed to store token")
-			http.Error(w, "Failed to store token", http.StatusInternalServerError)
+			core.WriteError(w, r, "Failed to store token", http.StatusInternalServerError)
 			return
 		}
 
@@ -240,29 +240,29 @@ func (a AuthToken) ExtendHandler(router *mux.Router) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		auth := access.AuthorizationFromContext(r.Context())
 		if auth == nil || !auth.HasRoles() {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			core.WriteError(w, r, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
 		tokenID, ok := AuthTokenIDFromContext(r.Context())
 		if !ok {
-			http.Error(w, "Authenticate with the AuthToken to extend", http.StatusForbidden)
+			core.WriteError(w, r, "Authenticate with the AuthToken to extend", http.StatusForbidden)
 			return
 		}
 		adminClient := client.NewWithRouter(router).WithAdminAuthorization()
 		var metadata TokenMetadataModel
 		if status, err := adminClient.Collection("account/token_metadata").Item(tokenID).Read(&metadata); err != nil {
 			if status == http.StatusNotFound {
-				http.Error(w, "Token not found", http.StatusNotFound)
+				core.WriteError(w, r, "Token not found", http.StatusNotFound)
 				return
 			}
 			logger.FromContext(r.Context()).WithError(err).Errorln("Failed to read token metadata")
-			http.Error(w, "Failed to read token", http.StatusInternalServerError)
+			core.WriteError(w, r, "Failed to read token", http.StatusInternalServerError)
 			return
 		}
 		metadata.ExpireAt = time.Now().Add(a.ExtendBy).UTC()
 		if _, err := adminClient.Collection("account/token_metadata").Item(tokenID).Upsert(metadata, nil); err != nil {
 			logger.FromContext(r.Context()).WithError(err).Errorln("Failed to extend token")
-			http.Error(w, "Failed to extend token", http.StatusInternalServerError)
+			core.WriteError(w, r, "Failed to extend token", http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -290,19 +290,19 @@ func authTokenMiddleware(router *mux.Router) mux.MiddlewareFunc {
 				split := strings.Split(tokenStr, ".")
 				if len(split) != 2 {
 					rlog.Errorln("Invalid token format, missing .")
-					http.Error(w, "Invalid token format", http.StatusUnauthorized)
+					core.WriteError(w, r, "Invalid token format", http.StatusUnauthorized)
 					return
 				}
 				base64TokenID := split[0]
 				tokenIDBytes, err := base64.RawURLEncoding.DecodeString(base64TokenID)
 				if err != nil {
-					http.Error(w, "Invalid token format, missing header", http.StatusUnauthorized)
+					core.WriteError(w, r, "Invalid token format, missing header", http.StatusUnauthorized)
 					return
 				}
 				id, err := uuid.ParseBytes(tokenIDBytes)
 				if err != nil {
 					rlog.WithError(err).Errorln("Invalid token format, invalid UUID")
-					http.Error(w, "Invalid token format, invalid UUID", http.StatusUnauthorized)
+					core.WriteError(w, r, "Invalid token format, invalid UUID", http.StatusUnauthorized)
 					return
 				}
 
@@ -312,7 +312,7 @@ func authTokenMiddleware(router *mux.Router) mux.MiddlewareFunc {
 					Collection("account/token_metadata").Item(id).Read(&token, "token")
 				if err != nil {
 					rlog.WithError(err).Errorln("Token not found")
-					http.Error(w, "Token not found", http.StatusUnauthorized)
+					core.WriteError(w, r, "Token not found", http.StatusUnauthorized)
 					return
 				}
 
@@ -321,7 +321,7 @@ func authTokenMiddleware(router *mux.Router) mux.MiddlewareFunc {
 					_, err = adminClient.
 						Collection("account").Item(token.AccountID).Read(&auth)
 					if err != nil {
-						http.Error(w, "Account not found", http.StatusUnauthorized)
+						core.WriteError(w, r, "Account not found", http.StatusUnauthorized)
 						return
 					}
 
@@ -331,7 +331,7 @@ func authTokenMiddleware(router *mux.Router) mux.MiddlewareFunc {
 					r = r.WithContext(ctx)
 
 				} else {
-					http.Error(w, "Token expired or invalid", http.StatusUnauthorized)
+					core.WriteError(w, r, "Token expired or invalid", http.StatusUnauthorized)
 					return
 				}
 			}

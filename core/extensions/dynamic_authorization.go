@@ -165,19 +165,19 @@ func (e DynamicAuth) UpdateMux(router *mux.Router) error {
 		}
 		auth := access.AuthorizationFromContext(r.Context())
 		if auth == nil {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			core.WriteError(w, r, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
 
 		res, err := e.GetResourcesWithRoles(r.Context(), router, auth.Selectors)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		if err := json.NewEncoder(w).Encode(res); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			core.WriteError(w, r, err.Error(), http.StatusInternalServerError)
 			return
 		}
 	})
