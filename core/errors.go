@@ -17,7 +17,8 @@ type Error struct {
 }
 
 // ErrorWriter writes error responses. Install one with WithErrorWriter to
-// replace Kurbisio's plain-text errors, for example with problem documents.
+// replace Kurbisio's plain-text errors; package problem provides one that
+// writes RFC 9457 problem documents.
 type ErrorWriter func(w http.ResponseWriter, r *http.Request, e Error)
 
 type errorWriterKey struct{}

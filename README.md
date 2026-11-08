@@ -9,6 +9,23 @@ Kurbisio is a golang framework for developing backends. Core features are:
 - timer events and job processing
 - abstracts underlying core AWS services (such as RDS and S3)
 
+## Error responses
+
+By default Kurbisio answers errors in plain text, like `http.Error`, and a stale revision with
+the stored resource as the `409` body. To answer with RFC 9457 problem documents
+(`application/problem+json`) instead, install the error writer from `core/problem` before any
+other middleware:
+
+```go
+problems := problem.Writer{TypePrefix: "urn:example:problem:", Realm: "example"}
+router.Use(core.WithErrorWriter(problems.KurbisioError))
+```
+
+With it, a caller who is authenticated but lacks permission gets `403` rather than `401`, and a
+stale revision is a `revision_conflict` problem with the stored resource in `current`, which the
+Kurbisio client still returns as the result. Use `problems.Write` or `problems.Error` in your own
+handlers so that their errors look the same.
+
 
 ## History
 

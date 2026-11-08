@@ -10,6 +10,7 @@ import (
 	"github.com/relabs-tech/kurbisio/core"
 	"github.com/relabs-tech/kurbisio/core/access"
 	"github.com/relabs-tech/kurbisio/core/client"
+	"github.com/relabs-tech/kurbisio/core/problem"
 )
 
 type errorWriterFruit struct {
@@ -74,4 +75,22 @@ func TestErrorWriter(t *testing.T) {
 	})
 	admin.RawGet("/fruits/"+uuid.NewString(), nil)
 	expect("missing fruit", http.StatusNotFound, func(e core.Error) bool { return e.Current == nil })
+}
+
+// TestProblemWriter checks that with problem documents, the client still
+// returns the conflicting object of a stale revision as its result.
+func TestProblemWriter(t *testing.T) {
+	s := CreateTestService(`{"collections": [{"resource": "fruit"}]}`, t.Name())
+	defer s.Db.Close()
+	s.Router.Use(core.WithErrorWriter(problem.Writer{TypePrefix: "urn:test:problem:"}.KurbisioError))
+	admin := client.NewWithRouter(s.Router).WithAdminAuthorization()
+	var fruit errorWriterFruit
+	if _, err := admin.RawPost("/fruits", &errorWriterFruit{Name: "apple"}, &fruit); err != nil {
+		t.Fatal(err)
+	}
+	var current errorWriterFruit
+	status, err := admin.Collection("fruit").Item(fruit.FruitID).Upsert(errorWriterFruit{FruitID: fruit.FruitID, Name: "pear", Revision: fruit.Revision + 1}, &current)
+	if status != http.StatusConflict || err == nil || current.FruitID != fruit.FruitID || current.Name != "apple" {
+		t.Fatalf("stale revision: %d %v %+v", status, err, current)
+	}
 }

@@ -33,6 +33,7 @@ import (
 	"github.com/relabs-tech/kurbisio/core"
 	"github.com/relabs-tech/kurbisio/core/access"
 	"github.com/relabs-tech/kurbisio/core/pointers"
+	"github.com/relabs-tech/kurbisio/core/problem"
 )
 
 // Client provides easy access to the REST API.
@@ -367,7 +368,8 @@ func (r Collection) CreateBlob(blob []byte, meta interface{}, result interface{}
 // Expects http.StatusOK, http.StatusCreated or http.StatusNoContent as valid responses,
 // otherwise it will flag an error. Returns the actual http status code.
 //
-// In case of http.StatusConflict, the conflicting version of the object has been returned as result.
+// In case of http.StatusConflict, the conflicting version of the object has been returned as result,
+// also when the backend writes revision conflicts as problems (see package problem).
 //
 // body can also be a []byte, result can also be raw *[]byte.
 // result can be nil.
@@ -589,7 +591,8 @@ func (r Item) Delete() (int, error) {
 // Expects http.StatusOK, http.StatusCreated or http.StatusNoContent as valid responses,
 // otherwise it will flag an error. Returns the actual http status code.
 //
-// In case of http.StatusConflict, the conflicting version of the object has been returned as result.
+// In case of http.StatusConflict, the conflicting version of the object has been returned as result,
+// also when the backend writes revision conflicts as problems (see package problem).
 //
 // body can also be a []byte, result can also be raw *[]byte.
 // result can be nil.
@@ -669,7 +672,8 @@ func (r Relationship) Delete() (int, error) {
 // Expects http.StatusOK, http.StatusCreated or http.StatusNoContent as valid responses,
 // otherwise it will flag an error. Returns the actual http status code.
 //
-// In case of http.StatusConflict, the conflicting version of the object has been returned as result.
+// In case of http.StatusConflict, the conflicting version of the object has been returned as result,
+// also when the backend writes revision conflicts as problems (see package problem).
 //
 // body can also be a []byte, result can also be raw *[]byte.
 // result can be nil.
@@ -1047,7 +1051,8 @@ func (c Client) RawPostBlob(path string, header map[string]string, blob []byte, 
 // RawPut puts a resource to path. Expects http.StatusOK, http.StatusCreated or http.StatusNoContent as valid responses,
 // otherwise it will flag an error. Returns the actual http status code.
 //
-// In case of http.StatusConflict, the conflicting version of the object has been returned as result.
+// In case of http.StatusConflict, the conflicting version of the object has been returned as result,
+// also when the backend writes revision conflicts as problems (see package problem).
 //
 // The path can be extend with query strings.
 //
@@ -1092,6 +1097,12 @@ func (c Client) RawPut(path string, body interface{}, result interface{}) (int, 
 	if status != http.StatusOK && status != http.StatusCreated && status != http.StatusNoContent && status != http.StatusConflict {
 		return status, fmt.Errorf("handler returned wrong status code: got %v. Error: %w",
 			status, errors.New(strings.TrimSpace(string(resBody))))
+	}
+	if status == http.StatusConflict {
+		// With a problem error writer, the conflicting object is the problem's current.
+		if current := problem.Current(res.Header.Get("Content-Type"), resBody); current != nil {
+			resBody = current
+		}
 	}
 	if resBody != nil && result != nil {
 		if raw, ok := result.(*[]byte); ok {
