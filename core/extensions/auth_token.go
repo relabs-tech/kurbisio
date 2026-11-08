@@ -1,6 +1,7 @@
 package extensions
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -42,14 +43,32 @@ import (
 //     (hashed token with salt, not the actual token)
 //
 // API Endpoints:
-//   - POST /_account/create_token - Creates a new token
+//   - POST /me/access_tokens - Creates a new token
 //     Accepts JSON body matching TokenMetadataModel
+//   - POST /_account/create_token - Deprecated path of POST /me/access_tokens
+//   - POST /me/access_tokens/current/extend - Sets the expiry of the token that
+//     authenticates the request to ExtendBy from now. Registered only when
+//     ExtendBy is set.
 //
 // Security:
 // - Tokens are never stored in plain text
 // - Uses random 16-character salt for each token
 // - Stores only salted hash of token in database
 type AuthToken struct {
+	// ExtendBy enables POST /me/access_tokens/current/extend, which sets the
+	// presented token's expiry to ExtendBy from now. Zero disables it.
+	ExtendBy time.Duration
+}
+
+// authTokenIDKey is the context key of the ID of the token that authenticated
+// the request.
+type authTokenIDKey struct{}
+
+// AuthTokenIDFromContext returns the ID of the AuthToken that authenticated the
+// request, if one did.
+func AuthTokenIDFromContext(ctx context.Context) (uuid.UUID, bool) {
+	id, ok := ctx.Value(authTokenIDKey{}).(uuid.UUID)
+	return id, ok
 }
 
 // GetName returns the name of the extension
@@ -131,79 +150,124 @@ func (a AuthToken) UpdateConfig(config backend.Configuration) (backend.Configura
 
 // UpdateMux updates the mux router with the extension routes
 func (a AuthToken) UpdateMux(router *mux.Router) error {
-
-	router.HandleFunc("/_account/create_token",
-		func(w http.ResponseWriter, r *http.Request) {
-			rlog := logger.FromContext(r.Context())
-			rlog.Infoln("Creating token")
-			// Check if the user is authorized to create a token
-			auth := access.AuthorizationFromContext(r.Context())
-			if auth == nil {
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
-				return
-			}
-
-			var request TokenMetadataModel
-			// Parse the request body
-			ioDecoder := json.NewDecoder(r.Body)
-			if err := ioDecoder.Decode(&request); err != nil {
-				rlog.Errorln("Failed to decode request body:", err)
-				http.Error(w, "Invalid request body", http.StatusBadRequest)
-				return
-			}
-
-			if request.ExpireAt.IsZero() {
-				request.ExpireAt = time.Now().AddDate(0, 3, 0)
-			}
-
-			token, metadata, err := generateToken(request.Description, request.ExpireAt)
-			if err != nil {
-				rlog.Errorln("Failed to generate token:", err)
-				http.Error(w, "Failed to generate token", http.StatusInternalServerError)
-				return
-			}
-
-			accountID, ok := auth.Selector("account_id")
-			if !ok {
-				http.Error(w, "Account ID not found in authorization", http.StatusUnauthorized)
-				return
-			}
-			accountUUID, err := uuid.Parse(accountID)
-			if err != nil {
-				http.Error(w, "Invalid account ID", http.StatusInternalServerError)
-				return
-			}
-			metadata.AccountID = accountUUID
-			token.AccountID = accountUUID
-			token.TokenID = metadata.TokenID
-
-			adminClient := client.NewWithRouter(router).WithAdminAuthorization()
-			withoutSecretMetadata := *metadata
-			withoutSecretMetadata.Token = ""
-
-			_, err = adminClient.
-				Collection("account/token_metadata").Item(metadata.TokenID).Upsert(withoutSecretMetadata, nil)
-
-			if err != nil {
-				http.Error(w, "Failed to store token metadata", http.StatusInternalServerError)
-				return
-			}
-
-			_, err = adminClient.
-				Collection("account/token_metadata").Item(metadata.TokenID).Subcollection("token").Singleton().Upsert(token, nil)
-			if err != nil {
-				rlog.WithError(err).Errorln("Failed to store token")
-				http.Error(w, "Failed to store token", http.StatusInternalServerError)
-				return
-			}
-
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusCreated)
-			json.NewEncoder(w).Encode(map[string]any{"token": metadata.Token, "token_id": metadata.TokenID})
-		},
-	).Methods("POST")
+	create := a.createHandler(router)
+	router.HandleFunc("/me/access_tokens", create).Methods("POST")
+	router.HandleFunc("/_account/create_token", create).Methods("POST")
+	if a.ExtendBy > 0 {
+		router.HandleFunc("/me/access_tokens/current/extend", a.ExtendHandler(router)).Methods("POST")
+	}
 	router.Use(authTokenMiddleware(router))
 	return nil
+}
+
+// createHandler creates a token for the caller's account.
+func (a AuthToken) createHandler(router *mux.Router) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rlog := logger.FromContext(r.Context())
+		rlog.Infoln("Creating token")
+		// Check if the user is authorized to create a token
+		auth := access.AuthorizationFromContext(r.Context())
+		if auth == nil {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		var request TokenMetadataModel
+		// Parse the request body
+		ioDecoder := json.NewDecoder(r.Body)
+		if err := ioDecoder.Decode(&request); err != nil {
+			rlog.Errorln("Failed to decode request body:", err)
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+
+		if request.ExpireAt.IsZero() {
+			request.ExpireAt = time.Now().AddDate(0, 3, 0)
+		}
+
+		token, metadata, err := generateToken(request.Description, request.ExpireAt)
+		if err != nil {
+			rlog.Errorln("Failed to generate token:", err)
+			http.Error(w, "Failed to generate token", http.StatusInternalServerError)
+			return
+		}
+
+		accountID, ok := auth.Selector("account_id")
+		if !ok {
+			http.Error(w, "Account ID not found in authorization", http.StatusUnauthorized)
+			return
+		}
+		accountUUID, err := uuid.Parse(accountID)
+		if err != nil {
+			http.Error(w, "Invalid account ID", http.StatusInternalServerError)
+			return
+		}
+		metadata.AccountID = accountUUID
+		token.AccountID = accountUUID
+		token.TokenID = metadata.TokenID
+
+		adminClient := client.NewWithRouter(router).WithAdminAuthorization()
+		withoutSecretMetadata := *metadata
+		withoutSecretMetadata.Token = ""
+
+		_, err = adminClient.
+			Collection("account/token_metadata").Item(metadata.TokenID).Upsert(withoutSecretMetadata, nil)
+
+		if err != nil {
+			http.Error(w, "Failed to store token metadata", http.StatusInternalServerError)
+			return
+		}
+
+		_, err = adminClient.
+			Collection("account/token_metadata").Item(metadata.TokenID).Subcollection("token").Singleton().Upsert(token, nil)
+		if err != nil {
+			rlog.WithError(err).Errorln("Failed to store token")
+			http.Error(w, "Failed to store token", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{"token": metadata.Token, "token_id": metadata.TokenID})
+	}
+}
+
+// ExtendHandler sets the expiry of the token that authenticates the request to
+// ExtendBy from now, without changing its secret, and returns the new expiry as
+// {"expires_at": ...}. This can shorten a token that had a later expiry. It is
+// exported so that applications can serve it on additional paths.
+func (a AuthToken) ExtendHandler(router *mux.Router) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		auth := access.AuthorizationFromContext(r.Context())
+		if auth == nil || !auth.HasRoles() {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		tokenID, ok := AuthTokenIDFromContext(r.Context())
+		if !ok {
+			http.Error(w, "Authenticate with the AuthToken to extend", http.StatusForbidden)
+			return
+		}
+		adminClient := client.NewWithRouter(router).WithAdminAuthorization()
+		var metadata TokenMetadataModel
+		if status, err := adminClient.Collection("account/token_metadata").Item(tokenID).Read(&metadata); err != nil {
+			if status == http.StatusNotFound {
+				http.Error(w, "Token not found", http.StatusNotFound)
+				return
+			}
+			logger.FromContext(r.Context()).WithError(err).Errorln("Failed to read token metadata")
+			http.Error(w, "Failed to read token", http.StatusInternalServerError)
+			return
+		}
+		metadata.ExpireAt = time.Now().Add(a.ExtendBy).UTC()
+		if _, err := adminClient.Collection("account/token_metadata").Item(tokenID).Upsert(metadata, nil); err != nil {
+			logger.FromContext(r.Context()).WithError(err).Errorln("Failed to extend token")
+			http.Error(w, "Failed to extend token", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		json.NewEncoder(w).Encode(map[string]any{"expires_at": metadata.ExpireAt})
+	}
 }
 
 // authTokenMiddleware is a middleware that checks for the presence of an AuthToken in the Authorization header,
@@ -263,6 +327,7 @@ func authTokenMiddleware(router *mux.Router) mux.MiddlewareFunc {
 
 					ctx := r.Context()
 					ctx = access.ContextWithAuthorization(ctx, auth)
+					ctx = context.WithValue(ctx, authTokenIDKey{}, id)
 					r = r.WithContext(ctx)
 
 				} else {

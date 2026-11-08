@@ -1,8 +1,11 @@
 package extensions_test
 
 import (
+	"net/http"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/relabs-tech/kurbisio/core/extensions"
 )
 
@@ -142,4 +145,59 @@ func TestAuthToken(t *testing.T) {
 		t.Fatalf("Should have not been able to create user/data: status: %d", status)
 	}
 
+}
+
+func TestAuthTokenExtend(t *testing.T) {
+	config := `{
+		"collections": [{"resource": "account"}, {"resource": "user"}],
+		"shortcuts": [{"shortcut": "account", "target": "account", "roles": ["everybody"]}]
+	}`
+	testService := createTestService(config, t.Name(), extensions.AuthToken{ExtendBy: 36 * time.Hour})
+	defer testService.close()
+
+	_, userCl, err := testService.createAccount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := map[string]string{}
+	if status, err := userCl.RawPost("/me/access_tokens", extensions.TokenMetadataModel{Description: "extend"}, &created); err != nil || status != http.StatusCreated {
+		t.Fatalf("create: %d %v", status, err)
+	}
+	withToken := func(token string) map[string]string {
+		return map[string]string{"Authorization": "AuthToken: " + token}
+	}
+
+	extended := map[string]time.Time{}
+	status, err := testService.client.RawPostWithHeader("/me/access_tokens/current/extend", withToken(created["token"]), nil, &extended)
+	if err != nil || status != http.StatusOK {
+		t.Fatalf("extend: %d %v", status, err)
+	}
+	if until := time.Until(extended["expires_at"]); until < 35*time.Hour || until > 36*time.Hour {
+		t.Fatalf("expires_at %v is not 36 hours from now", extended["expires_at"])
+	}
+	var stored extensions.TokenMetadataModel
+	if _, err := testService.client.WithAdminAuthorization().Collection("account/token_metadata").Item(uuid.MustParse(created["token_id"])).Read(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if !stored.ExpireAt.Equal(extended["expires_at"]) {
+		t.Fatalf("stored expiry %v, returned %v", stored.ExpireAt, extended["expires_at"])
+	}
+
+	// Only the token itself can extend it.
+	if status, _ := userCl.RawPost("/me/access_tokens/current/extend", nil, nil); status != http.StatusForbidden {
+		t.Fatalf("extend without a token: %d", status)
+	}
+	if status, _ := testService.client.RawPostWithHeader("/me/access_tokens/current/extend", withToken(created["token"]+"x"), nil, nil); status != http.StatusUnauthorized {
+		t.Fatalf("extend with an invalid token: %d", status)
+	}
+	if status, _ := testService.client.RawPostWithHeader("/me/access_tokens/current/extend", nil, nil, nil); status != http.StatusUnauthorized {
+		t.Fatalf("extend unauthenticated: %d", status)
+	}
+
+	// Without ExtendBy there is no extend route.
+	plain := createTestService(config, t.Name()+"Disabled", extensions.AuthToken{})
+	defer plain.close()
+	if status, _ := plain.client.RawPostWithHeader("/me/access_tokens/current/extend", withToken(created["token"]), nil, nil); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+		t.Fatalf("extend while disabled: %d", status)
+	}
 }
