@@ -28,7 +28,7 @@ import (
 // - Only metadata (description and expiration date) can be viewed subsequently
 //
 // Usage:
-// - Add token to requests using header: "Authorization: AuthToken: <token>"
+// - Add token to requests using header: "Authorization: Bearer <token>" (or the legacy "AuthToken: <token>")
 // - Token format: base64-encoded account ID followed by random string
 // - The middleware needs to be added to the router to handle authentication using these tokens
 //
@@ -283,9 +283,8 @@ func authTokenMiddleware(router *mux.Router) mux.MiddlewareFunc {
 			}
 
 			rlog := logger.FromContext(r.Context())
-			if token := r.Header.Get("Authorization"); strings.HasPrefix(token, "AuthToken: ") {
+			if tokenStr, ok := access.AccessToken(r.Header.Get("Authorization")); ok {
 				// Verify token and set appropriate context
-				tokenStr := strings.TrimPrefix(token, "AuthToken: ")
 
 				split := strings.Split(tokenStr, ".")
 				if len(split) != 2 {

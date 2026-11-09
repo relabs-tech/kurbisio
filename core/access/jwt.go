@@ -129,6 +129,11 @@ func NewJwtMiddelware(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 
 			tokenString := ""
 			bearer := r.Header.Get("Authorization")
+			if _, ok := AccessToken(bearer); ok {
+				// An access token is the AuthToken extension's to verify, not a JWT.
+				h.ServeHTTP(w, r)
+				return
+			}
 			if len(bearer) > 0 && bearer != "null" {
 				if len(bearer) >= 8 && strings.ToLower(bearer[:7]) == "bearer " {
 					tokenString = bearer[7:]
@@ -298,12 +303,12 @@ func NewJwtMiddelware2(jmb *JwtMiddlewareBuilder) mux.MiddlewareFunc {
 
 			tokenString := ""
 			bearer := r.Header.Get("Authorization")
-
-			if strings.HasPrefix(bearer, "AuthToken: ") {
-				// This is an auth token, we should not try to parse it as a JWT
+			if _, ok := AccessToken(bearer); ok {
+				// An access token is the AuthToken extension's to verify, not a JWT.
 				h.ServeHTTP(w, r)
 				return
 			}
+
 			if len(bearer) > 0 && bearer != "null" {
 				if len(bearer) >= 8 && strings.ToLower(bearer[:7]) == "bearer " {
 					tokenString = bearer[7:]

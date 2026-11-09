@@ -2,10 +2,12 @@ package extensions_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/relabs-tech/kurbisio/core/access"
 	"github.com/relabs-tech/kurbisio/core/extensions"
 )
 
@@ -199,5 +201,44 @@ func TestAuthTokenExtend(t *testing.T) {
 	defer plain.close()
 	if status, _ := plain.client.RawPostWithHeader("/me/access_tokens/current/extend", withToken(created["token"]), nil, nil); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
 		t.Fatalf("extend while disabled: %d", status)
+	}
+}
+
+// TestAuthTokenAsBearer checks that an access token is accepted as a bearer
+// token behind the JWT middleware, and in its legacy form.
+func TestAuthTokenAsBearer(t *testing.T) {
+	config := `{
+		"collections": [{"resource": "account"}, {"resource": "user"}],
+		"shortcuts": [{"shortcut": "account", "target": "account", "roles": ["everybody"]}]
+	}`
+	// Extending succeeds only for a request the token itself authenticated.
+	testService := createTestService(config, t.Name(), extensions.AuthToken{ExtendBy: time.Hour})
+	defer testService.close()
+	_, userCl, err := testService.createAccount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := map[string]string{}
+	if status, err := userCl.RawPost("/me/access_tokens", extensions.TokenMetadataModel{Description: "bearer"}, &created); err != nil || status != http.StatusCreated {
+		t.Fatalf("create: %d %v", status, err)
+	}
+
+	handler := access.NewJwtMiddelware2(&access.JwtMiddlewareBuilder{DB: testService.db})(testService.backend.Router())
+	for _, tc := range []struct {
+		authorization string
+		status        int
+	}{
+		{"Bearer " + created["token"], http.StatusOK},
+		{"AuthToken: " + created["token"], http.StatusOK},
+		{"Bearer " + created["token"] + "x", http.StatusUnauthorized},
+		{"Bearer not-a-token", http.StatusUnauthorized},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/me/access_tokens/current/extend", nil)
+		r.Header.Set("Authorization", tc.authorization)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Errorf("%.20s…: %d %s", tc.authorization, w.Code, w.Body)
+		}
 	}
 }
