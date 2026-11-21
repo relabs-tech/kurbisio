@@ -1833,21 +1833,29 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 				}
 			}
 
+			// Release this connection before create() begins its own transaction.
+			// The FOR UPDATE matched no row, so this transaction holds no lock worth
+			// keeping. Holding it while create() waits for a second connection lets
+			// concurrent upserts of new items occupy the whole pool and wait forever.
+			tx.Rollback(context.Background())
 			rec := httptest.NewRecorder()
 			create(rec, r, bodyJSON)
 			if rec.Code == http.StatusCreated {
-				// all is good, we are done, we can rollback this transaction
-				tx.Rollback(context.Background())
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				w.WriteHeader(http.StatusCreated)
 				w.Write(rec.Body.Bytes())
 				return
 			} else if rec.Code == http.StatusUnprocessableEntity && !retried {
-				// race condition: somebody else has create the object right now
+				// race condition: somebody else has created the object right now
 				retried = true
+				tx, err = b.db.Begin(r.Context())
+				if err != nil {
+					rlog.WithError(err).Errorf("Error 4736: Update of resource `%s`", resource)
+					core.WriteError(w, r, "Error 4736", http.StatusInternalServerError)
+					return
+				}
 				goto Retry
 			}
-			tx.Rollback(context.Background())
 			core.WriteError(w, r, rec.Body.String(), rec.Code)
 			return
 		}
