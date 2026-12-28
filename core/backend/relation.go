@@ -1594,7 +1594,6 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			}
 		}
 		values[i] = &timestamp
-		i++
 
 		tx, err := b.db.BeginTx(r.Context(), nil)
 		if err != nil {
@@ -2027,7 +2026,6 @@ func (b *Backend) createRelationResource(router *mux.Router, rc RelationConfigur
 			}
 		}
 		values[i] = timestamp
-		i++
 
 		err = tx.QueryRow(updateQuery, values...).Scan(&leftID, &rightID)
 		if err == csql.ErrNoRows {
