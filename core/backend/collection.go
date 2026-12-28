@@ -1880,7 +1880,6 @@ $$;`,
 			}
 		}
 		values[i] = &timestamp
-		i++
 
 		tx, err := b.db.BeginTx(r.Context(), nil)
 		if err != nil {
@@ -2273,7 +2272,6 @@ $$;`,
 			}
 		}
 		values[i] = timestamp
-		i++
 
 		err = tx.QueryRow(updateQuery, values...).Scan(&primaryID)
 		if err == csql.ErrNoRows {
