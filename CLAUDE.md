@@ -73,6 +73,21 @@ routing and authorization.
 - **A schema is a contract with old clients.** Mobile apps stay installed for years. Never add a required property without a
   default in the configuration, and never remove a required one from responses while old apps still read it.
 
+## Separate the public API from the stored models
+
+By default the schema of a collection is both: how the data is stored, and what clients see. This is convenient, but then
+every internal change can break an installed app, and internal properties are visible to everybody who may read the item.
+
+Another user of kurbisio describes the public API with OpenAPI models instead, separate from the kurbisio schemas. We
+recommend this:
+
+- The stored model can change and have more properties than the public one. Nothing gets public by accident.
+- Tools can protect the contract, for example `oasdiff` in CI, which reports changes that break existing clients.
+- The price is a second model and code to convert between them. Test the conversion, a forgotten property is easy to miss.
+
+For an existing application, do not convert everything. Use separate models for new endpoints, do not permit clients to
+read collections with internal data, and check in CI that schemas used by clients only change in a compatible way.
+
 ## Model generation with quicktype
 
 The schemas are also the source for Go and Dart models. That does not happen in this repository: the application calls a
@@ -98,6 +113,7 @@ Go, null safety, top-level classes implement `Model`, and shared code moved to `
 
 The schemas are fine, the generator is the problem. quicktype is made to guess types from JSON examples. We only need the
 small part of JSON schema that we use: objects, arrays, maps, enums, `$ref`, `date-time` and `uuid`.
+With a separate public API, the Dart generator only has to cover the public models.
 
 Write a small generator of our own, preferably in Go, so that no Docker or Node is needed:
 
